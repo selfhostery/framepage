@@ -121,7 +121,7 @@ func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountI
 	}
 	var libs []store.PlexImportLibrary
 	for _, l := range d.Libraries {
-		if typeAllowed(types, libraryTitleType(l.Type)) {
+		if typeAllowed(types, store.LibraryTitleType(l.Type)) {
 			libs = append(libs, l)
 		}
 	}
@@ -183,13 +183,6 @@ func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountI
 		rows = append(rows, r)
 	}
 	return libs, rows, nil
-}
-
-func libraryTitleType(libraryType string) string {
-	if libraryType == "show" {
-		return store.TitleTypeSeries
-	}
-	return store.TitleTypeMovie
 }
 
 func typeAllowed(types []string, typ string) bool { return types == nil || slices.Contains(types, typ) }

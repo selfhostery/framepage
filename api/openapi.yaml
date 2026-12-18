@@ -626,9 +626,9 @@ paths:
                         syncedAt: "2026-12-08T09:00:08.000Z"
                         error: null
                         libraries:
-                          - { key: "1", title: Movies, type: movie, read: true, supported: true, size: 412, episodes: null, items: 412, syncedAt: "2026-12-08T09:00:05.000Z" }
-                          - { key: "4", title: Music, type: artist, read: false, supported: false, size: 1240, episodes: null, items: 0, syncedAt: null }
-                          - { key: "3", title: TV Shows, type: show, read: true, supported: true, size: 58, episodes: 1210, items: 58, syncedAt: "2026-12-08T09:00:08.000Z" }
+                          - { key: "1", title: Movies, type: movie, read: true, supported: true, typeOff: false, size: 412, episodes: null, items: 412, syncedAt: "2026-12-08T09:00:05.000Z" }
+                          - { key: "4", title: Music, type: artist, read: false, supported: false, typeOff: false, size: 1240, episodes: null, items: 0, syncedAt: null }
+                          - { key: "3", title: TV Shows, type: show, read: true, supported: true, typeOff: false, size: 58, episodes: 1210, items: 58, syncedAt: "2026-12-08T09:00:08.000Z" }
                 syncing: false
                 unmatched: 3
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -1107,7 +1107,10 @@ paths:
         first choice nothing but the servers is read (`phase: choose`); the
         first choice starts the account's first read in the background, and
         a library turned on later is read the same way, whole. A new library
-        on the server stays off until it is turned on. Answers the user's
+        on the server stays off until it is turned on. A library of a type of
+        titles the user turned off (`typeOff`) can't be turned on; one read
+        already may stay on, and once the type is on again the library can
+        be turned on, but stays off until it is. Answers the user's
         accounts as `GET /api/me/media` does.
       security:
         - session: []
@@ -1145,7 +1148,7 @@ paths:
         "404": { $ref: "#/components/responses/MediaServerAccountNotFound" }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "No library (`libraries`: `required`), a server id or key missing (`invalid`), or a library the account can't open or Framepage can't read (`not_allowed`)."
+          description: "No library (`libraries`: `required`), a server id or key missing (`invalid`), or a library the account can't open or Framepage can't read (`not_allowed`), or a library turned on whose type of titles the user turned off (`type_off`)."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -6281,7 +6284,7 @@ components:
           type: array
           items:
             type: object
-            required: [key, title, type, read, supported, size, episodes, items, syncedAt]
+            required: [key, title, type, read, supported, typeOff, size, episodes, items, syncedAt]
             additionalProperties: false
             properties:
               key: { type: string, description: "The server's id of the library." }
@@ -6289,6 +6292,7 @@ components:
               type: { type: string, description: "`movie`, `show`; other kinds (`artist`: music, `photo`) are listed but never read." }
               read: { type: boolean, description: "Framepage reads it: the user chose it. A library off isn't read, matched or suggested from, and isn't in *On your server*." }
               supported: { type: boolean, description: "Framepage can read it (movies and shows)." }
+              typeOff: { type: boolean, description: "A library of movies or series whose type of titles the user turned off (*What will your library hold?*): it can't be turned on (`type_off`) until the type is on again. One read already stays as it is." }
               size: { type: integer, minimum: 0, description: "Its movies, series, tracks or photos on the server, as the servers were last read." }
               episodes: { type: [integer, "null"], minimum: 0, description: "A library of shows: its episodes on the server; `null` for other kinds." }
               items: { type: integer, minimum: 0, description: "Its movies or series stored by Framepage, as last read; 0 when not read." }
@@ -6401,7 +6405,7 @@ components:
               description: Each wrong field and what is wrong with it.
               additionalProperties:
                 type: string
-                enum: [required, too_short, too_long, invalid, weak, taken, rejected, not_allowed]
+                enum: [required, too_short, too_long, invalid, weak, taken, rejected, not_allowed, type_off]
 
   parameters:
     Query:

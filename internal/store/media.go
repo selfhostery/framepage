@@ -119,6 +119,22 @@ func (l MediaLibrary) Supported() bool { return supportedLibraryType(l.Type) }
 
 func supportedLibraryType(t string) bool { return t == "movie" || t == "show" }
 
+// LibraryTitleType is the type of titles a library of movies or series
+// holds: "movie" or "series".
+func LibraryTitleType(libraryType string) string {
+	if libraryType == "show" {
+		return TitleTypeSeries
+	}
+	return TitleTypeMovie
+}
+
+// TypeOff tells whether the library holds a type of titles that isn't one
+// of the user's library types (types; nil: every type is on). A library
+// Framepage can't read holds none.
+func (l MediaLibrary) TypeOff(types []string) bool {
+	return l.Supported() && types != nil && !slices.Contains(types, LibraryTitleType(l.Type))
+}
+
 // mediaLibraryJSON is a library in media_server_access.libraries.
 type mediaLibraryJSON struct {
 	Key       string `json:"key"`

@@ -21,15 +21,19 @@ import (
 // (the user's choice), supported or not (music and photos are only shown),
 // its size on the server, and what Framepage stored of it.
 type mediaLibraryJSON struct {
-	Key       string     `json:"key"`
-	Title     string     `json:"title"`
-	Type      string     `json:"type"`
-	Read      bool       `json:"read"`
-	Supported bool       `json:"supported"`
-	Size      int        `json:"size"`
-	Episodes  *int       `json:"episodes"`
-	Items     int        `json:"items"`
-	SyncedAt  *time.Time `json:"syncedAt"`
+	Key       string `json:"key"`
+	Title     string `json:"title"`
+	Type      string `json:"type"`
+	Read      bool   `json:"read"`
+	Supported bool   `json:"supported"`
+	// TypeOff: a library of movies or series whose type of titles the user
+	// turned off; it can't be turned on until the type is on again (one
+	// read already stays as it is).
+	TypeOff  bool       `json:"typeOff"`
+	Size     int        `json:"size"`
+	Episodes *int       `json:"episodes"`
+	Items    int        `json:"items"`
+	SyncedAt *time.Time `json:"syncedAt"`
 }
 
 type mediaConnectionJSON struct {
@@ -82,7 +86,7 @@ func nullString(s string) *string {
 	return &s
 }
 
-func (s *server) toMediaServerAccountsJSON(accounts []store.MediaServerAccount) []mediaServerAccountJSON {
+func (s *server) toMediaServerAccountsJSON(accounts []store.MediaServerAccount, types []string) []mediaServerAccountJSON {
 	out := make([]mediaServerAccountJSON, 0, len(accounts))
 	for _, a := range accounts {
 		j := mediaServerAccountJSON{ID: a.ID, Kind: a.Kind, Name: a.Name, LinkedAt: a.LinkedAt.UTC(), CheckedAt: a.CheckedAt,
@@ -111,7 +115,7 @@ func (s *server) toMediaServerAccountsJSON(accounts []store.MediaServerAccount) 
 				sj.Connection = &mediaConnectionJSON{Secure: u != nil && u.Scheme == "https", Type: sv.ConnectionType}
 			}
 			for _, l := range sv.Libraries {
-				lj := mediaLibraryJSON{Key: l.Key, Title: l.Title, Type: l.Type, Read: l.Read, Supported: l.Supported(),
+				lj := mediaLibraryJSON{Key: l.Key, Title: l.Title, Type: l.Type, Read: l.Read, Supported: l.Supported(), TypeOff: l.TypeOff(types),
 					Size: l.Size, Items: l.Items, SyncedAt: l.SyncedAt}
 				if l.Type == "show" {
 					n := l.Episodes
@@ -131,6 +135,7 @@ func (s *server) writeMediaServerAccounts(w http.ResponseWriter, r *http.Request
 }
 
 func (s *server) writeMediaServerAccountsStatus(w http.ResponseWriter, r *http.Request, accountID int64, status int) {
+	u, _ := currentAccount(r)
 	// Asked before the data is read: a sync that ends meanwhile still says
 	// "syncing" here, so the web app reads once more and gets its result.
 	syncing := s.media.Syncing(accountID)
@@ -151,7 +156,7 @@ func (s *server) writeMediaServerAccountsStatus(w http.ResponseWriter, r *http.R
 			syncing = true
 		}
 	}
-	writeJSON(w, status, map[string]any{"accounts": s.toMediaServerAccountsJSON(accounts),
+	writeJSON(w, status, map[string]any{"accounts": s.toMediaServerAccountsJSON(accounts, u.LibraryTypes),
 		"syncing": syncing, "unmatched": unmatched})
 }
 

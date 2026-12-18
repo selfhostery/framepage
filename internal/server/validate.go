@@ -18,6 +18,8 @@ const (
 	problemNotAllowed = "not_allowed"
 	problemWeak       = "weak"
 	problemTaken      = "taken"
+	// problemTypeOff: the value belongs to a type of titles the user turned off.
+	problemTypeOff = "type_off"
 )
 
 // Limits clients show to the user as well; change them together.

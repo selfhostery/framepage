@@ -50,6 +50,9 @@ var (
 	// ErrLibraryNotAllowed: a library the account doesn't see, or one
 	// Framepage can't read (music, photos).
 	ErrLibraryNotAllowed = errors.New("media: the library can't be read")
+	// ErrLibraryTypeOff: a library of a type of titles the user turned off
+	// (movies, series), not read already.
+	ErrLibraryTypeOff = errors.New("media: the library's type of titles is turned off")
 	// ErrItemNotFound: no such item that isn't matched in the user's libraries.
 	ErrItemNotFound = errors.New("media: no such item")
 )
@@ -65,7 +68,7 @@ type Store interface {
 	MediaServerAccounts(ctx context.Context, accountID int64) ([]store.MediaServerAccount, error)
 	MediaServerAccountSyncable(ctx context.Context, mediaServerAccountID int64, tokenSealed string) (bool, error)
 	MediaUnmatchedCount(ctx context.Context, accountID int64) (int, error)
-	SetMediaLibraryChoices(ctx context.Context, accountID, mediaServerAccountID int64, libs []store.MediaLibraryRef, now time.Time) (bool, error)
+	SetMediaLibraryChoices(ctx context.Context, accountID, mediaServerAccountID int64, libs []store.MediaLibraryRef, types []string, now time.Time) (bool, error)
 	SetMediaItemIgnored(ctx context.Context, accountID, itemID int64, ignored bool, now time.Time) error
 
 	// The sync (sync.go).
@@ -583,14 +586,17 @@ func (s *Service) Accounts(ctx context.Context, accountID int64) ([]store.MediaS
 // Framepage reads (docs/media-servers.md, "Import from Plex"). The others
 // are off at once. The first choice starts the account's first read, and a
 // library turned on later is read the same way: in the background, the
-// sync woken now (also while one of the user's runs).
-func (s *Service) ChooseLibraries(ctx context.Context, accountID, mediaServerAccountID int64, libs []store.MediaLibraryRef) error {
-	read, err := s.Store.SetMediaLibraryChoices(ctx, accountID, mediaServerAccountID, libs, s.now())
+// sync woken now (also while one of the user's runs). A library of a type
+// of titles not in types (the user's library types) can't be turned on.
+func (s *Service) ChooseLibraries(ctx context.Context, accountID, mediaServerAccountID int64, libs []store.MediaLibraryRef, types []string) error {
+	read, err := s.Store.SetMediaLibraryChoices(ctx, accountID, mediaServerAccountID, libs, types, s.now())
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return ErrNotFound
 	case errors.Is(err, store.ErrLibraryNotAllowed):
 		return ErrLibraryNotAllowed
+	case errors.Is(err, store.ErrLibraryTypeOff):
+		return ErrLibraryTypeOff
 	case err != nil:
 		return err
 	}

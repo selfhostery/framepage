@@ -14,6 +14,8 @@ export interface MediaLibrary {
   read: boolean
   /** Framepage can read it (movies and shows). */
   supported: boolean
+  /** Movies or series of a type the user turned off: it can't be turned on until the type is on again (one read already stays). */
+  typeOff: boolean
   /** Its movies, series, tracks or photos on the server. */
   size: number
   /** A library of shows: its episodes on the server; null for other kinds. */
