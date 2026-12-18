@@ -1,0 +1,39 @@
+# The desktop app on Linux, in Docker: its build, its Rust tests and its UI
+# tests (WebDriver) against a fresh Framepage server, the one of the UI test
+# stand (compose.test.yaml). The Windows installer is built on GitHub Actions.
+#
+#   docker compose -f desktop/compose.yaml run --rm --no-deps desktop cargo test --manifest-path src-tauri/Cargo.toml
+#   docker compose -f desktop/compose.yaml down                 # no test server left from an earlier run
+#   docker compose -f desktop/compose.yaml run --rm desktop     # build, then the UI tests
+#   docker compose -f desktop/compose.yaml down
+#
+# Details: docs/desktop.md.
+name: framepage-desktop
+
+include:
+  - ../compose.test.yaml
+
+services:
+  desktop:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    working_dir: /src/desktop
+    command: ["sh", "e2e/run-linux.sh"]
+    environment:
+      # The server the tests type into the address screen.
+      FRAMEPAGE_URL: http://server:4080
+      CARGO_TARGET_DIR: /target
+    volumes:
+      - ..:/src
+      - desktop-node-modules:/src/desktop/node_modules
+      - cargo-registry:/usr/local/cargo/registry
+      - desktop-target:/target
+    depends_on:
+      server:
+        condition: service_healthy
+
+volumes:
+  desktop-node-modules:
+  cargo-registry:
+  desktop-target:

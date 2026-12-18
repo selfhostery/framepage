@@ -137,7 +137,8 @@ jobs:
   # documentation (Markdown files), so the checks and tests are skipped (a job
   # skipped by `if` counts as passed for the required checks); `android` is
   # true only when the Android app, the API description or this workflow
-  # changed. A push to main always runs everything.
+  # changed, `desktop` only when the desktop app or this workflow changed.
+  # A push to main always runs everything.
   changes:
     name: Changed parts
     runs-on: ubuntu-24.04
@@ -145,6 +146,7 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
       android: ${{ steps.filter.outputs.android }}
+      desktop: ${{ steps.filter.outputs.desktop }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -158,17 +160,25 @@ jobs:
         run: |
           code=true
           android=true
+          desktop=true
           if [ "$EVENT" = pull_request ] && files=$(git diff --name-only --no-renames "$BASE" HEAD 2>/dev/null); then
             # Only Markdown files changed: documentation, nothing runs.
             if [ -n "$files" ] && ! grep -qvE '\.md$' <<< "$files"; then
               code=false
               android=false
-            elif ! grep -qE '^(android/|api/openapi\.yaml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
-              android=false
+              desktop=false
+            else
+              if ! grep -qE '^(android/|api/openapi\.yaml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+                android=false
+              fi
+              if ! grep -qE '^(desktop/|\.github/workflows/ci\.yml$)' <<< "$files"; then
+                desktop=false
+              fi
             fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "android=$android" >> "$GITHUB_OUTPUT"
+          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
 
   android:
     name: "Android: build and test"
@@ -205,6 +215,120 @@ jobs:
           path: |
             android/app/build/reports/
             android/app/build/test-results/
+          retention-days: 14
+
+  # The desktop app for Windows (desktop/, docs/desktop.md): its Rust tests,
+  # the installers (NSIS and MSI, unsigned) kept as the run's artifact, then
+  # the NSIS installer installed and the installed app driven over WebDriver
+  # (tauri-driver + msedgedriver) against a Framepage server built here, with
+  # a fresh database. The screenshots of that run are kept as an artifact too.
+  desktop:
+    name: "Desktop: Windows build and test"
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.1
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            desktop/package-lock.json
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # The runner's Rust; its downloads, tauri-driver and the build are kept
+      # between runs (a new Cargo.lock starts afresh).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/bin/tauri-driver.exe
+            desktop/src-tauri/target/
+          key: desktop-windows-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - name: Rust formatting and lint (rustfmt, clippy)
+        working-directory: desktop/src-tauri
+        run: |
+          cargo fmt --check
+          if ($LASTEXITCODE -ne 0) { throw 'run cargo fmt in desktop/src-tauri' }
+          cargo clippy --all-targets --locked -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'clippy found problems' }
+      - name: Rust tests
+        run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --locked
+      - name: Build the installers
+        working-directory: desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npx tauri build --ci
+      - name: Keep the installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: framepage-windows
+          path: |
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+          retention-days: 14
+      # Silently, for the current user, as a person would with a double click.
+      - name: Install with the NSIS installer
+        run: |
+          $installer = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait
+          $app = Join-Path $env:LOCALAPPDATA 'Framepage\Framepage.exe'
+          if (-not (Test-Path $app)) { throw "the installer did not put the app at $app" }
+          "APP_PATH=$app" >> $env:GITHUB_ENV
+      # The server the tests connect to: the web app built and embedded, a
+      # fresh database in the runner's temp folder.
+      - name: Build the Framepage server
+        run: |
+          npm ci --prefix web --no-audit --no-fund
+          npm run build --prefix web
+          go build -o "$env:RUNNER_TEMP\framepage-server.exe" ./cmd/framepage
+      # WebDriver: tauri-driver, and msedgedriver of the same version as the
+      # runner's WebView2.
+      - name: Get the WebDriver servers
+        run: |
+          if (-not (Get-Command tauri-driver -ErrorAction SilentlyContinue)) { cargo install tauri-driver --version 2.2.0 --locked }
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $version = (Get-ItemProperty -Path $key).pv
+          Write-Output "WebView2 $version"
+          $zip = Join-Path $env:RUNNER_TEMP 'edgedriver.zip'
+          Invoke-WebRequest -Uri "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'edgedriver')
+          "NATIVE_DRIVER=$(Join-Path $env:RUNNER_TEMP 'edgedriver\msedgedriver.exe')" >> $env:GITHUB_ENV
+      - name: UI tests (WebDriver) against a fresh server
+        working-directory: desktop
+        env:
+          FRAMEPAGE_ADDR: 127.0.0.1:4080
+          FRAMEPAGE_URL: http://127.0.0.1:4080
+        run: |
+          $env:FRAMEPAGE_DATA_DIR = Join-Path $env:RUNNER_TEMP 'framepage-data'
+          $server = Start-Process -FilePath "$env:RUNNER_TEMP\framepage-server.exe" -PassThru -NoNewWindow `
+            -RedirectStandardOutput "$env:RUNNER_TEMP\server.log" -RedirectStandardError "$env:RUNNER_TEMP\server.err.log"
+          try {
+            $up = $false
+            for ($i = 0; $i -lt 60 -and -not $up; $i++) {
+              try { Invoke-RestMethod "$env:FRAMEPAGE_URL/api/health" | Out-Null; $up = $true } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $up) { Get-Content "$env:RUNNER_TEMP\server.err.log" -Tail 50; throw 'the server did not start' }
+            npm run test:e2e
+            if ($LASTEXITCODE -ne 0) { throw 'the UI tests failed' }
+          } finally {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+          }
+      - name: Keep the screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-windows-screenshots
+          path: desktop/e2e/screenshots/
+          if-no-files-found: ignore
           retention-days: 14
 
   e2e:
