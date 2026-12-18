@@ -136,10 +136,7 @@ mod tests {
                 "https://framepage.example.com:443/",
                 "https://framepage.example.com/",
             ),
-            (
-                "http://[2001:db8::1]:4080/",
-                "http://[2001:db8::1]:4080/",
-            ),
+            ("http://[2001:db8::1]:4080/", "http://[2001:db8::1]:4080/"),
             ("framepage-box:4080", "https://framepage-box:4080/"),
         ];
         for (input, want) in cases {
