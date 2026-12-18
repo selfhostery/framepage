@@ -29,13 +29,18 @@ pub fn create_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindo
     };
     let nav = app.clone();
     let popup = app.clone();
+    crate::trace(&format!("start {start:?}"));
     WebviewWindowBuilder::new(app, MAIN, start)
         .title("Framepage")
         .inner_size(1200.0, 800.0)
         .min_inner_size(360.0, 480.0)
         .center()
         .menu(menu(app, Lang::system())?)
-        .on_navigation(move |url| follow(&nav, url, false))
+        .on_navigation(move |url| {
+            crate::trace(&format!("navigation {url}"));
+            follow(&nav, url, false)
+        })
+        .on_page_load(|_, p| crate::trace(&format!("page load {:?} {}", p.event(), p.url())))
         .on_new_window(move |url, _| {
             // A link with target="_blank" or window.open(): never a second
             // window of the app. The server's own pages open in this window.

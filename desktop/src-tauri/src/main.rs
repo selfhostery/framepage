@@ -45,7 +45,22 @@ impl AppState {
     }
 }
 
+/// TEMPORARY: start-up trace for the Windows CI diagnosis.
+pub fn trace(msg: &str) {
+    if let Ok(path) = std::env::var("FRAMEPAGE_TRACE") {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(f, "{:?} {msg}", std::time::SystemTime::now());
+        }
+    }
+}
+
 fn main() {
+    trace("main");
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
@@ -55,10 +70,13 @@ fn main() {
             commands::back_to_server
         ])
         .setup(|app| {
+            trace("setup");
             let file = settings::file(app.path().app_config_dir()?);
             let settings = RwLock::new(Settings::load(&file));
             app.manage(AppState { file, settings });
+            trace("create_main");
             window::create_main(app.handle())?;
+            trace("created");
             Ok(())
         })
         .on_menu_event(|app, event| window::on_menu(app, event.id().as_ref()))
