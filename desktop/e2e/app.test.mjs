@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, afterEach, before, test } from 'node:test'
@@ -241,10 +241,18 @@ test('changing the server shows the one in use, and Cancel goes back to it', asy
   await (await home()).waitForDisplayed({ timeout: 30_000 })
 })
 
-test('the next start opens the server at once, still signed in', async () => {
+test('the next start opens the server at once, still signed in', async (t) => {
   // WebView2 (Chromium) writes cookies to disk every 30 seconds, and ending
   // the session kills the app rather than closing it as a person does.
-  if (process.platform === 'win32') await sleep(31_000)
+  if (process.platform === 'win32') {
+    await sleep(31_000)
+    const list = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).filter((f) => /Cookies$|DevToolsActivePort$/.test(f)) : 'none')
+    t.diagnostic(`profile ${PROFILE}: ${JSON.stringify(list(PROFILE))}`)
+    const own = join(process.env.LOCALAPPDATA ?? '', 'io.github.selfhostery.framepage')
+    t.diagnostic(`app data ${own}: ${JSON.stringify(list(own))}`)
+    await app.closeWindow().catch((e) => t.diagnostic(`close window: ${e.message}`))
+    await sleep(3000)
+  }
   await stopApp()
   await startApp()
   await waitForServer()
