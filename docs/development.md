@@ -224,7 +224,7 @@ The debug APK is then `android/app/build/outputs/apk/debug/app-debug.apk`; to pu
 The Windows app is in `desktop/` (Tauri 2: a window with the web app of the user's server); its decisions, code and tests are in [desktop.md](desktop.md). On a developer's machine it is built for Linux in Docker, to check its logic; the Windows installers are built only on GitHub Actions. From the repository root:
 
 ```sh
-docker compose -f desktop/compose.yaml run --rm --no-deps desktop sh -c 'cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test'   # the Rust checks and tests
+docker compose -f desktop/compose.yaml run --rm --no-deps desktop sh -c 'npm ci && npm run ui && cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test'   # the Rust checks and tests
 docker compose -f desktop/compose.yaml down
 docker compose -f desktop/compose.yaml run --rm desktop    # the Linux build and the UI tests (WebDriver, Xvfb) against a fresh server
 docker compose -f desktop/compose.yaml down

@@ -2,7 +2,7 @@
 # tests (WebDriver) against a fresh Framepage server, the one of the UI test
 # stand (compose.test.yaml). The Windows installer is built on GitHub Actions.
 #
-#   docker compose -f desktop/compose.yaml run --rm --no-deps desktop cargo test --manifest-path src-tauri/Cargo.toml
+#   docker compose -f desktop/compose.yaml run --rm --no-deps desktop sh -c 'npm ci && npm run ui && cargo test --manifest-path src-tauri/Cargo.toml'
 #   docker compose -f desktop/compose.yaml down                 # no test server left from an earlier run
 #   docker compose -f desktop/compose.yaml run --rm desktop     # build, then the UI tests
 #   docker compose -f desktop/compose.yaml down

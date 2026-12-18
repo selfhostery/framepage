@@ -253,6 +253,12 @@ jobs:
             ~/.cargo/bin/tauri-driver.exe
             desktop/src-tauri/target/
           key: desktop-windows-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      # The address screen first: the Rust code embeds it (dist/) when it compiles.
+      - name: Build the address screen
+        working-directory: desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm run ui
       - name: Rust formatting and lint (rustfmt, clippy)
         working-directory: desktop/src-tauri
         run: |
@@ -264,9 +270,7 @@ jobs:
         run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --locked
       - name: Build the installers
         working-directory: desktop
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri build --ci
+        run: npx tauri build --ci
       - name: Keep the installers
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

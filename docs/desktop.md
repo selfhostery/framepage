@@ -50,7 +50,7 @@ The Windows installers are built on GitHub Actions only (below). On a developer'
 
 ```sh
 # the Rust checks and tests (the address, the navigation rule, the settings, the menu's language)
-docker compose -f desktop/compose.yaml run --rm --no-deps desktop sh -c 'cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test'
+docker compose -f desktop/compose.yaml run --rm --no-deps desktop sh -c 'npm ci && npm run ui && cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test'
 
 # the app built, then the UI tests under Xvfb against a fresh Framepage server (the UI test stand's)
 docker compose -f desktop/compose.yaml down
