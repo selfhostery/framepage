@@ -5,6 +5,7 @@ import { useChooseMediaLibraries, type MediaServerAccount } from '../api/media'
 import { errorMessage } from '../lib/errors'
 import { useReturnFocusOnUnmount } from '../lib/focusReturn'
 import { useLibrarySize } from '../lib/librarySize'
+import { unsupportedKey } from '../lib/unsupportedLibrary'
 import { cn } from '../lib/utils'
 import { Button } from './ui/Button'
 import { FormError } from './ui/FormError'
@@ -87,11 +88,11 @@ export function LibraryChooser({
                   <span className={cn('block font-bold break-words', !checked && 'text-muted')}>{l.title}</span>
                   <span className="block text-xs text-muted">
                     {size(l)}
-                    {!l.supported && ` · ${t('plexImport.choose.unsupported')}`}
+                    {!l.supported && ` · ${t(unsupportedKey(l.type))}`}
                   </span>
                 </span>
                 {!l.supported && (
-                  <InfoTip label={t('plexImport.choose.why', { title: named(s, l.title) })} className="text-muted">
+                  <InfoTip label={t('plexImport.choose.why', { title: named(s, l.title) })}>
                     <p>{t('plexImport.choose.unsupportedTip')}</p>
                   </InfoTip>
                 )}

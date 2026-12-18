@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, RefreshCw } from 'lucide-react'
+import { CircleCheck, LoaderCircle, RefreshCw } from 'lucide-react'
 import type { FirstRead } from '../api/media'
 import { useLocale } from '../lib/useLocale'
 
@@ -32,7 +32,10 @@ export function PlexReadProgress({ progress: p, phases = false, note = true }: {
   return (
     <div role="group" aria-label={t('media.firstRead')} className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between gap-3">
-        <b className="tabular-nums">{head}</b>
+        <b className="flex items-center gap-2 tabular-nums">
+          {pct === null && <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />}
+          {head}
+        </b>
         {pct !== null && <span className="text-sm text-muted tabular-nums">{pct}%</span>}
       </div>
       <div
@@ -41,10 +44,13 @@ export function PlexReadProgress({ progress: p, phases = false, note = true }: {
         aria-valuemin={0}
         aria-valuemax={counted ? p.total : undefined}
         aria-valuenow={counted ? p.done : undefined}
+        aria-valuetext={counted ? undefined : head}
+        aria-busy={counted ? undefined : true}
+        data-indeterminate={counted ? undefined : ''}
         className="h-2 overflow-hidden rounded-full bg-raised"
       >
         <div
-          className={pct === null ? 'h-full w-1/3 rounded-full bg-amber motion-safe:animate-pulse' : 'h-full rounded-full bg-amber transition-[width] duration-500 motion-reduce:transition-none'}
+          className={pct === null ? 'indeterminate-bar h-full w-1/3 rounded-full bg-amber' : 'h-full rounded-full bg-amber transition-[width] duration-500 ease-out motion-reduce:transition-none'}
           style={pct === null ? undefined : { width: `${pct}%` }}
         />
       </div>
@@ -55,7 +61,7 @@ export function PlexReadProgress({ progress: p, phases = false, note = true }: {
               {i < at ? (
                 <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-status-done" />
               ) : i === at ? (
-                <RefreshCw aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
+                <RefreshCw aria-hidden="true" className="size-4 shrink-0" />
               ) : (
 <span aria-hidden="true" className="inline-block w-4 text-center before:content-['·']" />
               )}
