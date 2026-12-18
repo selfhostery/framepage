@@ -188,14 +188,18 @@ test('other sites open in the browser, never in the app', async () => {
   }
 })
 
-// Under WebKitWebDriver new windows are the automation's own: WebKit never
-// asks the app about them, so this runs only on Windows (WebView2).
+// A new window asked for by the page (window.open, as a target="_blank" link
+// does): WebDriver's own click on such a link is the automation's business and
+// never reaches the app. Under WebKitWebDriver every new window is, so this
+// runs only on Windows (WebView2).
 test(
-  'a link that opens a new window: another site in the browser, the server in this window',
+  'a new window: another site in the browser, the server in this window',
   { skip: process.platform === 'linux' && 'WebKitWebDriver handles new windows itself' },
   async () => {
     const before = await app.getUrl()
-    await clickLink('https://example.com/new-window', '_blank')
+    await app.execute(() => {
+      window.open('https://example.com/new-window', '_blank')
+    })
     await sleep(2000)
     assert.equal(await app.getUrl(), before)
     assert.equal((await app.getWindowHandles()).length, 1)
@@ -238,6 +242,9 @@ test('changing the server shows the one in use, and Cancel goes back to it', asy
 })
 
 test('the next start opens the server at once, still signed in', async () => {
+  // WebView2 (Chromium) writes cookies to disk every 30 seconds, and ending
+  // the session kills the app rather than closing it as a person does.
+  if (process.platform === 'win32') await sleep(31_000)
   await stopApp()
   await startApp()
   await waitForServer()
