@@ -292,13 +292,12 @@ jobs:
       - name: Start the installed app
         run: |
           $log = Join-Path $env:RUNNER_TEMP 'app'
-          $env:FRAMEPAGE_TRACE = "$log.trace.log"
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
           $p = Start-Process -FilePath $env:APP_PATH -PassThru -RedirectStandardOutput "$log.out.log" -RedirectStandardError "$log.err.log"
           Start-Sleep -Seconds 15
           $webviews = @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count
           Write-Output "running: $(-not $p.HasExited), WebView2 processes: $webviews, window: '$((Get-Process -Id $p.Id).MainWindowTitle)'"
-          Get-Content "$log.trace.log", "$log.err.log", "$log.out.log" -ErrorAction SilentlyContinue
+          Get-Content "$log.err.log", "$log.out.log" -ErrorAction SilentlyContinue
           try { Invoke-RestMethod http://127.0.0.1:9222/json/version | ConvertTo-Json } catch { Write-Output "no remote debugging: $_" }
           Get-ChildItem -Recurse -Filter DevToolsActivePort "$env:LOCALAPPDATA\io.github.selfhostery.framepage" -ErrorAction SilentlyContinue | ForEach-Object FullName
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -307,7 +306,7 @@ jobs:
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           New-Item -ItemType Directory -Force desktop/e2e/screenshots | Out-Null
           $bmp.Save("$PWD/desktop/e2e/screenshots/00-installed-app-started.png")
-          Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, Env:FRAMEPAGE_TRACE
+          Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
           if ($p.HasExited) { throw "the app exited with $($p.ExitCode)" }
           Stop-Process -Id $p.Id -Force
           Start-Sleep -Seconds 2

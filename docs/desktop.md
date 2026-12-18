@@ -12,6 +12,8 @@ Framepage for Windows: the web app of the user's own Framepage server in a windo
 - **The window's size and place** are remembered between starts ([window-state plugin](https://v2.tauri.app/plugin/window-state/)).
 - **Least power to the server's pages.** Tauri's IPC is present on every page, but only the address screen, a local page, has a capability ([`capabilities/address-screen.json`](../desktop/src-tauri/capabilities/address-screen.json)) for the app's three commands (`screen_state`, `connect`, `back_to_server`); no capability lists a remote URL, so a server's page can call nothing, and each command also checks that the window shows the local page. The address screen has a strict Content Security Policy (`tauri.conf.json`).
 - **The address check is made by the app**, not the page: the server's API sends no CORS headers, and the app's HTTP client (reqwest with the system's TLS, SChannel on Windows) trusts the same certificates as WebView2.
+- **WebView2's switches from the environment.** WebView2 documents `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` and `WEBVIEW2_USER_DATA_FOLDER` as overriding what an app sets, but a Tauri app doesn't get them; Microsoft Edge WebDriver starts the app with them to drive it. So the app passes them on itself ([`webview2.rs`](../desktop/src-tauri/src/webview2.rs)), keeping Tauri's own switches. Without them nothing changes.
+- **The window is opened once the event loop runs**, not inside Tauri's `setup`: on Windows, building it there waits for WebView2, which needs that loop, and no window ever appears.
 - **Without a code signature.** The installers are not signed, so Windows SmartScreen warns on the first start ("More info → Run anyway").
 - **Settings** live in `settings.json` in the app's config folder (`%APPDATA%\io.github.selfhostery.framepage\` on Windows); the web view's data (the cookie) in `%LOCALAPPDATA%\io.github.selfhostery.framepage\`.
 - **Identity:** the identifier `io.github.selfhostery.framepage` (as the Android app's), the name *Framepage*, the icon drawn from the logo ([`docs/assets/logo.svg`](assets/logo.svg)) with `npx tauri icon`.
@@ -37,6 +39,7 @@ desktop/
     src/commands.rs     the address screen's commands
     src/settings.rs     settings.json
     src/i18n.rs         the menu's texts
+    src/webview2.rs     WebView2's switches from the environment (for WebDriver)
     capabilities/       what the address screen may call (nothing for the server's pages)
     icons/              the app's icons (npx tauri icon ../docs/assets/logo.svg)
     tauri.conf.json     the app's name, identifier, version, the installers (NSIS for the current user, MSI)
@@ -66,7 +69,7 @@ The UI tests go through a first start: the address screen; an empty address, one
 
 ### On GitHub Actions
 
-The job **Desktop: Windows build and test** of [ci.yml](../.github/workflows/ci.yml) runs on `windows-latest` when a pull request changes `desktop/` or the workflow (and on every push to `main`): `cargo fmt --check`, `cargo clippy` (warnings are errors) and the Rust tests, `npx tauri build` (the NSIS and MSI installers), kept as the run's artifact **framepage-windows** for 14 days; then the NSIS installer is installed silently, a Framepage server is built (the web app embedded) and started with a fresh database, and the UI tests drive the installed app with `tauri-driver` and the msedgedriver of the runner's WebView2 version. Their screenshots are the artifact **desktop-windows-screenshots**.
+The job **Desktop: Windows build and test** of [ci.yml](../.github/workflows/ci.yml) runs on `windows-latest` when a pull request changes `desktop/` or the workflow (and on every push to `main`): `cargo fmt --check`, `cargo clippy` (warnings are errors) and the Rust tests, `npx tauri build` (the NSIS and MSI installers), kept as the run's artifact **framepage-windows** for 14 days; then the NSIS installer is installed silently and the installed app is started once (it must keep running, with WebView2; a screenshot of the screen is kept), a Framepage server is built (the web app embedded) and started with a fresh database, and the UI tests drive the installed app with `tauri-driver` and the msedgedriver of the runner's WebView2 version. Their screenshots are the artifact **desktop-windows-screenshots**.
 
 To try an installer: open the run of a pull request in GitHub's Actions tab, download **framepage-windows** (a zip with `Framepage_<version>_x64-setup.exe` and `Framepage_<version>_x64_en-US.msi`) and run the setup; SmartScreen asks first, since it is not signed. It installs for the current user, without administrator rights, into `%LOCALAPPDATA%\Framepage`, with a Start menu entry and an uninstaller in Windows' list of apps.
 

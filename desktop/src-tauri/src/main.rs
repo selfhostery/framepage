@@ -10,6 +10,7 @@ mod commands;
 mod i18n;
 mod navigation;
 mod settings;
+mod webview2;
 mod window;
 
 use std::path::PathBuf;
@@ -45,22 +46,7 @@ impl AppState {
     }
 }
 
-/// TEMPORARY: start-up trace for the Windows CI diagnosis.
-pub fn trace(msg: &str) {
-    if let Ok(path) = std::env::var("FRAMEPAGE_TRACE") {
-        use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-        {
-            let _ = writeln!(f, "{:?} {msg}", std::time::SystemTime::now());
-        }
-    }
-}
-
 fn main() {
-    trace("main");
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
@@ -70,7 +56,6 @@ fn main() {
             commands::back_to_server
         ])
         .setup(|app| {
-            trace("setup");
             let file = settings::file(app.path().app_config_dir()?);
             let settings = RwLock::new(Settings::load(&file));
             app.manage(AppState { file, settings });
@@ -79,12 +64,10 @@ fn main() {
             // loop, and the app never shows a window.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                trace("create_main");
                 if let Err(err) = window::create_main(&handle) {
                     eprintln!("Framepage: can't open the window: {err}");
                     handle.exit(1);
                 }
-                trace("created");
             });
             Ok(())
         })

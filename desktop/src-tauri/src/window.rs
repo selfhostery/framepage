@@ -29,18 +29,13 @@ pub fn create_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindo
     };
     let nav = app.clone();
     let popup = app.clone();
-    crate::trace(&format!("start {start:?}"));
-    WebviewWindowBuilder::new(app, MAIN, start)
+    let builder = WebviewWindowBuilder::new(app, MAIN, start)
         .title("Framepage")
         .inner_size(1200.0, 800.0)
         .min_inner_size(360.0, 480.0)
         .center()
         .menu(menu(app, Lang::system())?)
-        .on_navigation(move |url| {
-            crate::trace(&format!("navigation {url}"));
-            follow(&nav, url, false)
-        })
-        .on_page_load(|_, p| crate::trace(&format!("page load {:?} {}", p.event(), p.url())))
+        .on_navigation(move |url| follow(&nav, url, false))
         .on_new_window(move |url, _| {
             // A link with target="_blank" or window.open(): never a second
             // window of the app. The server's own pages open in this window.
@@ -50,8 +45,21 @@ pub fn create_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindo
                 }
             }
             NewWindowResponse::Deny
-        })
-        .build()
+        });
+    // WebView2's switches and data folder from the environment (webview2.rs).
+    #[cfg(windows)]
+    let builder = {
+        let mut builder = builder;
+        let env = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok();
+        if let Some(args) = crate::webview2::browser_args(env.as_deref()) {
+            builder = builder.additional_browser_args(&args);
+        }
+        if let Some(dir) = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").filter(|d| !d.is_empty()) {
+            builder = builder.data_directory(dir.into());
+        }
+        builder
+    };
+    builder.build()
 }
 
 /// Applies the navigation rule: true when the window may load `url`; an
