@@ -287,6 +287,20 @@ jobs:
           $app = Join-Path $env:LOCALAPPDATA 'Framepage\Framepage.exe'
           if (-not (Test-Path $app)) { throw "the installer did not put the app at $app" }
           "APP_PATH=$app" >> $env:GITHUB_ENV
+      # The installed app starts and keeps running (its window on the
+      # address screen; nothing is saved, so the UI tests still see a first start).
+      - name: Start the installed app
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'app'
+          $p = Start-Process -FilePath $env:APP_PATH -PassThru -RedirectStandardOutput "$log.out.log" -RedirectStandardError "$log.err.log"
+          Start-Sleep -Seconds 15
+          $webviews = @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count
+          Write-Output "running: $(-not $p.HasExited), WebView2 processes: $webviews"
+          Get-Content "$log.err.log", "$log.out.log" -ErrorAction SilentlyContinue
+          if ($p.HasExited) { throw "the app exited with $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 2
+          Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
       # The server the tests connect to: the web app built and embedded, a
       # fresh database in the runner's temp folder.
       - name: Build the Framepage server
@@ -305,7 +319,10 @@ jobs:
           $zip = Join-Path $env:RUNNER_TEMP 'edgedriver.zip'
           Invoke-WebRequest -Uri "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile $zip
           Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'edgedriver')
-          "NATIVE_DRIVER=$(Join-Path $env:RUNNER_TEMP 'edgedriver\msedgedriver.exe')" >> $env:GITHUB_ENV
+          # tauri-driver starts it through this wrapper, which keeps its verbose log.
+          $wrapper = Join-Path $env:RUNNER_TEMP 'edgedriver\msedgedriver-logged.cmd'
+          Set-Content -Path $wrapper -Encoding ascii -Value "@`"%~dp0msedgedriver.exe`" %* --verbose --log-path=`"%~dp0msedgedriver.log`""
+          "NATIVE_DRIVER=$wrapper" >> $env:GITHUB_ENV
       - name: UI tests (WebDriver) against a fresh server
         working-directory: desktop
         env:
@@ -322,7 +339,10 @@ jobs:
             }
             if (-not $up) { Get-Content "$env:RUNNER_TEMP\server.err.log" -Tail 50; throw 'the server did not start' }
             npm run test:e2e
-            if ($LASTEXITCODE -ne 0) { throw 'the UI tests failed' }
+            if ($LASTEXITCODE -ne 0) {
+              Get-Content (Join-Path $env:RUNNER_TEMP 'edgedriver\msedgedriver.log') -Tail 80 -ErrorAction SilentlyContinue
+              throw 'the UI tests failed'
+            }
           } finally {
             Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
           }
