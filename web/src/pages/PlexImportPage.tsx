@@ -497,6 +497,12 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
         {t('plexImport.history')}
       </p>
 
+      {page && page.noKey === 0 && page.waiting > 0 && (
+        <div role="status" className="flex items-start gap-3 rounded-2xl border border-line bg-raised px-4 py-3.5">
+          <RefreshCw aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+          <p className="font-bold">{t('plexImport.waiting', { count: page.waiting, n: number.format(page.waiting) })}</p>
+        </div>
+      )}
       {page && page.noKey > 0 && (
         <div role="status" className="flex items-start gap-3 rounded-2xl border border-line bg-raised px-4 py-3.5">
           <KeyRound aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
@@ -622,7 +628,9 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
                     ? t('plexImport.empty.allIgnored', { count: page.ignored, n: number.format(page.ignored) })
                     : filter === 'new' && page.noKey > 0
                       ? t('plexImport.empty.newNoKey')
-                      : t(FILTER_EMPTY[filter])}
+                      : filter === 'new' && page.waiting > 0
+                        ? t('plexImport.empty.newWaiting')
+                        : t(FILTER_EMPTY[filter])}
               </p>
             ) : filter === 'unmatched' ? (
               <ul aria-label={t('plexImport.filter.unmatched')} className="overflow-hidden rounded-2xl border border-line bg-surface">

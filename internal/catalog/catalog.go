@@ -295,6 +295,11 @@ type Service struct {
 	suggestOnce     sync.Once
 	suggestNudge    chan struct{}
 
+	// lacking: the titles (store.TitleKey) TMDB said it doesn't have when the
+	// import from Plex asked; the import page doesn't count them as waiting.
+	// Kept in memory: after a restart the next read learns it again.
+	lacking sync.Map
+
 	background sync.WaitGroup // the work Go started, see WaitBackground
 }
 

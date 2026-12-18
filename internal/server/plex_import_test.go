@@ -70,6 +70,7 @@ type importPageBody struct {
 	Matching  int                 `json:"matching"`
 	Ignored   int                 `json:"ignored"`
 	NoKey     int                 `json:"noKey"`
+	Waiting   int                 `json:"waiting"`
 	Items     []importRowBody     `json:"items"`
 }
 
@@ -241,7 +242,7 @@ func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
 	if got := strings.Join(tabs, ", "); got != "Example Friend/Movies 1/0, Example Home/Family Movies 1/0, Example Home/Movies 6/1, Example Home/TV Shows 1/0" {
 		t.Fatalf("tabs: %s", got)
 	}
-	if p.Server == nil || *p.Server != p.Libraries[0].Server.ID || p.Filter != "new" || p.Matching != 1 || p.Items[0].Title != "Parasite" || p.NoKey != 0 {
+	if p.Server == nil || *p.Server != p.Libraries[0].Server.ID || p.Filter != "new" || p.Matching != 1 || p.Items[0].Title != "Parasite" || p.NoKey != 0 || p.Waiting != 0 {
 		t.Fatalf("the first tab: %+v", p)
 	}
 	// Opening it ends the notice.
@@ -291,7 +292,7 @@ func TestWithoutATMDBKeyTheImportPageSaysHowManyTitlesWaitForIt(t *testing.T) {
 	// Plex is read, the titles can't be got: the page counts them, the bell
 	// doesn't say "ready to import".
 	p := openImport(t, anna, nil)
-	if p.NoKey == 0 {
+	if p.NoKey == 0 || p.Waiting != 0 {
 		t.Fatalf("no key: %+v", p)
 	}
 	for _, l := range p.Libraries {
@@ -310,16 +311,18 @@ func TestWithoutATMDBKeyTheImportPageSaysHowManyTitlesWaitForIt(t *testing.T) {
 	// them, and the bell says so.
 	withMovieKey(t, admin)
 	env.sync(t)
-	if p := openImport(t, anna, nil); p.NoKey != 0 || importReady(t, anna) != 0 {
-		t.Fatalf("after the hourly sync: noKey %d", p.NoKey)
+	// Until then the page says how many wait for it (TMDB lacks 3 of them,
+	// which is known only once it is asked).
+	if p := openImport(t, anna, nil); p.NoKey != 0 || p.Waiting != 12 || importReady(t, anna) != 0 {
+		t.Fatalf("after the hourly sync: noKey %d, waiting %d", p.NoKey, p.Waiting)
 	}
 	env.syncNow(t, anna)
 	if n := importReady(t, anna); n != 9 {
 		t.Fatalf("ready to import after the key: %d, want 9", n)
 	}
 	p = openImport(t, anna, nil)
-	if p.NoKey != 0 {
-		t.Fatalf("with the key: noKey %d", p.NoKey)
+	if p.NoKey != 0 || p.Waiting != 0 {
+		t.Fatalf("with the key: noKey %d, waiting %d", p.NoKey, p.Waiting)
 	}
 	var tabs []string
 	for _, l := range p.Libraries {
