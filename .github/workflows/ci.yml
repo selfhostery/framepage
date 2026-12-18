@@ -350,7 +350,7 @@ jobs:
             if (-not $up) { Get-Content "$env:RUNNER_TEMP\server.err.log" -Tail 50; throw 'the server did not start' }
             npm run test:e2e
             if ($LASTEXITCODE -ne 0) {
-              Get-Content (Join-Path $env:RUNNER_TEMP 'edgedriver\msedgedriver.log') -Tail 80 -ErrorAction SilentlyContinue
+              Select-String -Path (Join-Path $env:RUNNER_TEMP 'edgedriver\msedgedriver.log') -Pattern 'WEBVIEW2|user-data-dir|Launching|DevTools|Target|window' -ErrorAction SilentlyContinue | Select-Object -Last 60 | ForEach-Object Line
               throw 'the UI tests failed'
             }
           } finally {

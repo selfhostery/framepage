@@ -200,7 +200,9 @@ test(
     assert.equal(await app.getUrl(), before)
     assert.equal((await app.getWindowHandles()).length, 1)
 
-    await clickLink(`${SERVER}/movies`, '_blank')
+    await app.execute((url) => {
+      window.open(url, '_blank')
+    }, `${SERVER}/movies`)
     await app.waitUntil(async () => new URL(await app.getUrl()).pathname === '/movies', { timeout: 10_000 })
     assert.equal((await app.getWindowHandles()).length, 1)
   },
