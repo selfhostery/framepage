@@ -1915,8 +1915,18 @@ test.describe('media servers', () => {
       await expect(cats.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false')
       await expect(fresh.getByRole('listitem', { name: 'Spirited Away (2001)' })).toBeVisible()
       await expect(arrival).toBeVisible()
-      await cats.getByRole('button', { name: 'All' }).click()
+      // The categories are each type's own: another tab starts with all of them.
+      await seriesTab.click()
       await expect(page).not.toHaveURL(/category=/)
+      await expect(cats.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+      await moviesTab.click()
+      await expect(cats.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+      await expect(arrival).toBeVisible()
+      // The row is the title as Framepage has it, found by every name Plex gives it too (the friend's server calls it Parasite).
+      const search = page.getByRole('searchbox', { name: 'Search by title' })
+      await search.fill('Parasite')
+      await expect(fresh.getByRole('listitem', { name: /\(\d{4}\)$/ })).toHaveText([/^Arrival/])
+      await search.fill('')
 
       // A tick selects a row; changing a row's status selects it too.
       await arrival.getByRole('checkbox', { name: 'Select Arrival (2016)' }).check()
@@ -2035,6 +2045,15 @@ test.describe('media servers', () => {
       await expect(dialog).toHaveCount(0)
       await expect(tabs.getByRole('tab')).toHaveText([/^Movies \d+$/, /^Not matched \d+$/])
       await expect(moviesTab).toHaveAttribute('aria-selected', 'true')
+      // A link to the tab gone opens the first tab, and the type without a tab isn't even asked for.
+      const refused: string[] = []
+      page.on('response', (res) => {
+        if (res.url().includes('/import?') && res.status() === 422) refused.push(res.url())
+      })
+      await page.goto(`/media/import/${accountId}?type=series`)
+      await expect(moviesTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page).not.toHaveURL(/type=series/)
+      expect(refused).toEqual([])
       await page.getByRole('button', { name: 'Libraries · 3' }).click()
       await dialog.getByRole('switch', { name: 'Read Example Home · TV Shows' }).click()
       await dialog.getByRole('button', { name: 'Save' }).click()

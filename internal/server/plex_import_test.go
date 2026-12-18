@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -730,6 +731,28 @@ func TestATitleInTwoLibrariesIsOneRow(t *testing.T) {
 	}
 	if a := arrivals[0]; a.Plex.Status != "completed" || a.Plex.Rating == nil || *a.Plex.Rating != 6 || a.Plex.Plays != 1 {
 		t.Fatalf("Arrival put together: %+v", a.Plex)
+	}
+	// The row is the title as Framepage has it: its name in the language (the rows sorted by it), whatever Plex calls it;
+	// it is found by that name, the original one and every name Plex gives it.
+	withLang := func(v url.Values, lang, q string) url.Values {
+		v.Set("lang", lang)
+		if q != "" {
+			v.Set("q", q)
+		}
+		return v
+	}
+	ru := openImport(t, anna, withLang(tab("movie", "new"), "ru", ""))
+	var names []string
+	for _, r := range ru.Items {
+		names = append(names, r.Title)
+	}
+	if !slices.Contains(names, "Прибытие") || !slices.IsSortedFunc(names, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }) {
+		t.Fatalf("in Russian: %v", names)
+	}
+	for _, q := range []string{"прибыт", "Parasite", "arrival"} {
+		if p := openImport(t, anna, withLang(tab("movie", "new"), "ru", q)); len(p.Items) != 1 || p.Items[0].Title != "Прибытие" || p.Items[0].Year == nil || *p.Items[0].Year != 2016 {
+			t.Fatalf("q=%s: %+v", q, p.Items)
+		}
 	}
 	if r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{{"id": pidOf(arrivalID)}}}); r.Titles != 1 || r.Added != 1 || r.Ratings != 1 {
 		t.Fatalf("import: %+v", r)

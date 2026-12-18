@@ -239,8 +239,13 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
   const [params, setParams] = useSearchParams()
   const asked = params.get('filter') ?? ''
   const filter: ImportFilter = asked === 'unmatched' || (STATES as readonly string[]).includes(asked) ? (asked as ImportFilter) : 'new'
+  // What the account reads, as the Libraries dialog shows it on: a library of a type turned off too (it has no tab).
+  const read = account.servers.filter((s) => s.error === null).flatMap((s) => s.libraries.filter((l) => l.read))
+  const hiddenTypes = [...new Set(read.filter((l) => l.typeOff).map((l) => l.type))].sort()
+  // A type is asked for only when it has a tab: on, and a library of it read (else the server would refuse it).
+  const tabTypes = new Set(read.filter((l) => !l.typeOff).map((l) => (l.type === 'show' ? 'series' : 'movie')))
   const askedType = params.get('type')
-  const type: ImportType | null = askedType === 'movie' || askedType === 'series' ? askedType : null
+  const type: ImportType | null = (askedType === 'movie' || askedType === 'series') && tabTypes.has(askedType) ? askedType : null
   const categories = MOVIE_CATEGORIES.filter((c) => params.getAll('category').includes(c))
   // From the address as it is now: two changes in a row (a tab, then a filter) must not undo each other.
   const setView = (view: { type?: ImportType | null; filter?: ImportFilter; categories?: MovieCategory[] }) =>
@@ -289,15 +294,12 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
   // While the next answer comes the previous rows stay on the screen, but nothing is picked from them.
   const stale = list.isPlaceholderData
   const types = page?.types ?? []
-  // What the account reads, as the Libraries dialog shows it on: a library of a type turned off too (it has no tab).
-  const read = account.servers.filter((s) => s.error === null).flatMap((s) => s.libraries.filter((l) => l.read))
-  const hiddenTypes = [...new Set(read.filter((l) => l.typeOff).map((l) => l.type))].sort()
   // The tab shown: Not matched, or the type the server answered for (the first with something to import when none was asked).
   const current: Tab | null = filter === 'unmatched' ? 'unmatched' : (page?.type ?? null)
   const tabs: Tab[] = types.length > 0 ? [...types.map((x) => x.type), 'unmatched'] : []
 
   // A type no longer a tab (turned off, its libraries no longer read): the first tab instead.
-  const gone = list.error instanceof ApiError && list.error.fields.type !== undefined
+  const gone = (askedType !== null && type === null) || (list.error instanceof ApiError && list.error.fields.type !== undefined)
   useEffect(() => {
     if (!gone) return
     const next = new URLSearchParams(window.location.search)
@@ -307,7 +309,8 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
 
   const openTab = (to: Tab) => {
     if (to === 'unmatched') setView({ filter: 'unmatched' })
-    else setView({ type: to, ...(filter === 'unmatched' ? { filter: 'new' } : {}) })
+    // The categories are each type's own: another type starts with all.
+    else setView({ type: to, ...(to !== current ? { categories: [] } : {}), ...(filter === 'unmatched' ? { filter: 'new' } : {}) })
     setQ('')
   }
   const tabRefs = useRef(new Map<Tab, HTMLButtonElement>())
@@ -536,7 +539,7 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
       )}
       {tabs.length > 0 && (
         <div className="flex flex-col">
-          <div role="tablist" aria-label={t('plexImport.tabs')} onKeyDown={onTabKey} className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] @3xl:mx-0 @3xl:px-0">
+          <div role="tablist" aria-label={t('plexImport.tabs')} onKeyDown={onTabKey} className="flex flex-wrap gap-x-1 border-b border-line">
             {tabs.map((x) => {
               const selected = x === current
               // A type's tab counts what it can import; Not matched its items.
@@ -602,9 +605,9 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
               </label>
             </div>
             {filter !== 'unmatched' && (
-              // Several at once (any of them); none is every category. On a phone the chips scroll sideways.
-              <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] @3xl:mx-0 @3xl:px-0">
-                <div role="group" aria-label={t('category.filter')} className="inline-flex gap-1.5">
+              // Several at once (any of them); none is every category. On a phone the chips wrap: none is hidden past the edge.
+              <div>
+                <div role="group" aria-label={t('category.filter')} className="flex flex-wrap gap-1.5">
                   {(['all', ...MOVIE_CATEGORIES] as const).map((c) => {
                     const on = c === 'all' ? categories.length === 0 : categories.includes(c)
                     return (

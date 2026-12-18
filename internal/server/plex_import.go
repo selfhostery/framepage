@@ -204,12 +204,13 @@ func (s *server) handlePlexImport(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
+	lang := langOf(r)
+	f.Lang = lang
 	page, err := s.movies.PlexImport(r.Context(), u.ID, id, u.LibraryTypes, f)
 	if err != nil {
 		s.importError(w, r, err)
 		return
 	}
-	lang := langOf(r)
 	out := struct {
 		Types          []importTypeJSON `json:"types"`
 		Unmatched      int              `json:"unmatched"`
@@ -247,6 +248,10 @@ func (s *server) handlePlexImport(w http.ResponseWriter, r *http.Request) {
 			}
 			out.Items = append(out.Items, j)
 			continue
+		}
+		// A matched title is shown by its name and year in the catalog, not by what Plex calls it.
+		if name := row.Name.In(lang); name != "" {
+			j.Title, j.Year = name, row.Name.Year
 		}
 		if row.Title != nil {
 			pid := row.Title.PublicID

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -64,6 +65,11 @@ type ImportRow struct {
 	Library store.PlexImportLibrary
 	// The rest is for a matched title only.
 	Title *store.Title
+	// Name is the title's name and year in the catalog: the row is shown,
+	// found and sorted by it.
+	Name store.PlexImportName
+	// PlexNames are the names Plex gives the title, in each library it is in.
+	PlexNames []string
 	// Categories are the title's categories in the catalog.
 	Categories []string
 	Plex       ImportPlex
@@ -102,7 +108,10 @@ type ImportFilter struct {
 	State string
 	// Categories: only the titles of any of these categories; none: all.
 	Categories []string
-	Query      string
+	// Query: the titles whose name (in Lang, the original one or any Plex gives) has it; the items not matched by Plex's name.
+	Query string
+	// Lang is the language of the names the matched titles are found and sorted by.
+	Lang string
 	// Ignored: the items that aren't matched and that the user ignored are
 	// listed too.
 	Ignored       bool
@@ -170,7 +179,7 @@ func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountI
 	}
 	now := s.Now()
 	lacked := map[store.TitleKey]bool{}
-	seen := map[int64]bool{}
+	seen := map[int64]int{} // title → its row
 	for _, it := range d.Items {
 		if !typeAllowed(types, it.TitleType()) {
 			continue
@@ -196,10 +205,14 @@ func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountI
 				lacked[k] = true
 			} // the catalog lacks it yet: the next read brings it
 			continue
-		case seen[it.TitleID]:
-			continue // in another library too: one row
+		case seen[it.TitleID] > 0:
+			// In another library too: one row, found by every name Plex gives it.
+			rows[seen[it.TitleID]-1].PlexNames = append(rows[seen[it.TitleID]-1].PlexNames, it.Title)
+			continue
 		}
-		seen[it.TitleID] = true
+		seen[it.TitleID] = len(rows) + 1
+		r.Name = d.Names[it.TitleID]
+		r.PlexNames = []string{it.Title}
 		r.Categories = d.Categories[it.TitleID]
 		f := d.Facts[store.TitleKey{Type: it.TitleType(), TMDBID: it.TMDBID}]
 		if f == nil {
@@ -448,10 +461,16 @@ func (s *Service) PlexImport(ctx context.Context, accountID, mediaServerAccountI
 				continue
 			}
 		}
-		if q != "" && !strings.Contains(strings.ToLower(r.Item.Title), q) {
+		if q != "" && !r.found(q, f.Lang) {
 			continue
 		}
 		match = append(match, r)
+	}
+	if f.State != ImportUnmatched {
+		// The titles in the order of their names in the catalog (Plex's order is by its names).
+		slices.SortStableFunc(match, func(a, b ImportRow) int {
+			return cmp.Compare(strings.ToLower(a.Name.In(f.Lang)), strings.ToLower(b.Name.In(f.Lang)))
+		})
 	}
 	page.Matching = len(match)
 	start := min(max(f.Offset, 0), len(match))
@@ -484,6 +503,17 @@ func (s *Service) PlexImport(ctx context.Context, accountID, mediaServerAccountI
 		return page, err
 	}
 	return page, nil
+}
+
+// found tells whether the row has q (lower case) in its name: a matched
+// title's in lang, its original one or any Plex gives it; an item that
+// isn't matched, Plex's.
+func (r ImportRow) found(q, lang string) bool {
+	names := []string{r.Item.Title}
+	if r.State != ImportUnmatched {
+		names = append([]string{r.Name.In(lang), r.Name.Original}, r.PlexNames...)
+	}
+	return slices.ContainsFunc(names, func(n string) bool { return strings.Contains(strings.ToLower(n), q) })
 }
 
 // inCategories tells whether the row's title is of any of the categories

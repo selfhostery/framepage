@@ -1229,7 +1229,7 @@ paths:
           schema:
             type: array
             items: { type: string, enum: [live_action, animation, anime, documentary] }
-        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: "A part of the name: of a matched title, its name in the language, its original name or any Plex gives it; of an item not matched, Plex's." }
         - { name: ignored, in: query, schema: { type: boolean, default: false } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
@@ -6183,8 +6183,8 @@ components:
       properties:
         id: { type: integer, format: int64, description: "The item's id on the server's list (a title in several libraries: its first item)." }
         type: { type: string, enum: [movie, series] }
-        title: { type: string, description: The title as Plex knows it. }
-        year: { type: [integer, "null"] }
+        title: { type: string, description: "A matched title: its name in Framepage, in the language (the rows are sorted by it); an item not matched: as Plex knows it." }
+        year: { type: [integer, "null"], description: "A matched title: its year in Framepage; an item not matched: Plex's." }
         state: { type: string, enum: [new, different, same, unmatched] }
         titleId: { type: [string, "null"], description: "The title in Framepage; `null`: not matched." }
         categories:
