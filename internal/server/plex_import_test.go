@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -713,5 +714,36 @@ func TestLibrariesOfATypeTurnedOffCantBeTurnedOn(t *testing.T) {
 	expectStatus(t, chooseLibraries(t, anna, id, "Example Home/Movies"), http.StatusOK)
 	if f := expectValidation(t, chooseLibraries(t, anna, id, "Example Home/Movies", "Example Home/TV Shows")); f["libraries"] != "type_off" {
 		t.Fatalf("TV Shows turned on again with series off: %v", f)
+	}
+}
+
+func TestAChoiceSavedWhileAServerDoesntAnswerKeepsItsLibraries(t *testing.T) {
+	env, _, anna, _ := serverEnv(t)
+	id := myMedia(t, anna)[0].ID
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closedURL := closed.URL
+	closed.Close()
+	env.rewriteResources(t, func(list []map[string]any) []map[string]any {
+		for _, sv := range list {
+			if sv["clientIdentifier"] != plexfake.HomeMachineID {
+				continue
+			}
+			conns, _ := sv["connections"].([]any)
+			for _, c := range conns {
+				c.(map[string]any)["uri"] = closedURL
+			}
+		}
+		return list
+	})
+	env.sync(t) // Example Home doesn't answer: none of its libraries is listed
+
+	// Saved with only what is listed: Example Home's libraries aren't taken for turned off.
+	expectStatus(t, chooseLibraries(t, anna, id, "Example Friend/Movies"), http.StatusOK)
+	env.setPlexHook(nil)
+	env.sync(t)
+	for _, title := range []string{"Movies", "Family Movies", "TV Shows"} {
+		if l := homeLibrary(t, anna, title); !l.Read {
+			t.Errorf("%s once Example Home answers again: %+v", title, l)
+		}
 	}
 }

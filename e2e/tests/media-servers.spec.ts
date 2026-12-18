@@ -417,6 +417,7 @@ test.describe('media servers', () => {
     // Series turned on: TV Shows can be chosen, but stays off until it is.
     seriesOff = false
     await page.goto('/settings/media')
+    await expect(s.getByRole('listitem', { name: 'Example Home' }).getByText('Movies', { exact: true })).toBeVisible()
     await expect(s.getByRole('listitem', { name: 'Example Home' }).getByText('Series are turned off in Framepage')).toHaveCount(0)
     await s.getByRole('button', { name: 'Choose libraries' }).click()
     await expect(tv).toBeEnabled()

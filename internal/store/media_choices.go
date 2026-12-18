@@ -155,7 +155,9 @@ func (s *Store) SetMediaLibraryChoices(ctx context.Context, accountID, mediaServ
 	for id, a := range servers {
 		had := hadBy[id]
 		for k := range had {
-			if want[MediaLibraryRef{id, k}] {
+			// A server that didn't answer lists no libraries to choose from:
+			// its choice is kept as it was, not taken for turned off.
+			if want[MediaLibraryRef{id, k}] || a.err != "" {
 				continue
 			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM media_library_choices WHERE server_id = ? AND media_server_account_id = ? AND library_key = ?`,

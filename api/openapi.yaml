@@ -1107,7 +1107,8 @@ paths:
         first choice nothing but the servers is read (`phase: choose`); the
         first choice starts the account's first read in the background, and
         a library turned on later is read the same way, whole. A new library
-        on the server stays off until it is turned on. A library of a type of
+        on the server stays off until it is turned on. The libraries of a server that
+        doesn't answer (not listed) keep their choice as it was. A library of a type of
         titles the user turned off (`typeOff`) can't be turned on; one read
         already may stay on, and once the type is on again the library can
         be turned on, but stays off until it is. Answers the user's
