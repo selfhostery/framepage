@@ -31,9 +31,27 @@ pub fn create_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindo
     let popup = app.clone();
     let builder = WebviewWindowBuilder::new(app, MAIN, start)
         .title("Framepage")
-        .inner_size(1200.0, 800.0)
-        .min_inner_size(360.0, 480.0)
-        .center()
+        .min_inner_size(MIN_SIZE.0, MIN_SIZE.1);
+    // The first start's size and place, within the screen's work area (not
+    // under the taskbar); later starts restore the user's (window-state).
+    let builder = match app.primary_monitor().ok().flatten() {
+        Some(monitor) => {
+            let scale = monitor.scale_factor();
+            let area = monitor.work_area();
+            let area = Rect {
+                x: f64::from(area.position.x) / scale,
+                y: f64::from(area.position.y) / scale,
+                width: f64::from(area.size.width) / scale,
+                height: f64::from(area.size.height) / scale,
+            };
+            let place = first_place(area);
+            builder
+                .inner_size(place.width, place.height)
+                .position(place.x, place.y)
+        }
+        None => builder.inner_size(SIZE.0, SIZE.1).center(),
+    };
+    let builder = builder
         .menu(menu(app, Lang::system())?)
         .on_navigation(move |url| follow(&nav, url, false))
         .on_new_window(move |url, _| {
@@ -65,6 +83,34 @@ pub fn create_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindo
         builder
     };
     builder.build()
+}
+
+/// The window's size on a first start (inner, logical pixels) and its least.
+const SIZE: (f64, f64) = (1200.0, 800.0);
+const MIN_SIZE: (f64, f64) = (360.0, 480.0);
+/// Room for the frame around the page: borders, title bar and menu bar.
+const FRAME: (f64, f64) = (16.0, 72.0);
+
+/// A rectangle in logical pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// The first start's window in a screen's work area: `SIZE` or less, so the
+/// window with its frame fits, centred (`x`, `y` are the outer corner's).
+pub fn first_place(area: Rect) -> Rect {
+    let width = SIZE.0.min(area.width - FRAME.0).max(MIN_SIZE.0);
+    let height = SIZE.1.min(area.height - FRAME.1).max(MIN_SIZE.1);
+    Rect {
+        x: area.x + ((area.width - width - FRAME.0) / 2.0).max(0.0),
+        y: area.y + ((area.height - height - FRAME.1) / 2.0).max(0.0),
+        width,
+        height,
+    }
 }
 
 /// Applies the navigation rule: true when the window may load `url`; an
@@ -110,5 +156,56 @@ pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
         }
         menu_id::QUIT => app.exit(0),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn area(width: f64, height: f64) -> Rect {
+        Rect {
+            x: 0.0,
+            y: 0.0,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn a_big_screen_gets_the_full_size_centred() {
+        let place = first_place(area(1920.0, 1032.0));
+        assert_eq!((place.width, place.height), SIZE);
+        assert_eq!((place.x, place.y), (352.0, 80.0));
+    }
+
+    #[test]
+    fn a_small_screen_gets_a_window_that_fits_above_the_taskbar() {
+        // 1366×768 with a 48-pixel taskbar at the bottom.
+        let work = area(1366.0, 720.0);
+        let place = first_place(work);
+        assert_eq!(place.width, 1200.0);
+        assert!(place.y >= work.y);
+        assert!(place.y + place.height + FRAME.1 <= work.y + work.height);
+        assert!(place.x + place.width + FRAME.0 <= work.x + work.width);
+    }
+
+    #[test]
+    fn the_work_area_may_start_anywhere() {
+        // A taskbar at the top, or a second screen on the left.
+        let place = first_place(Rect {
+            x: -1280.0,
+            y: 40.0,
+            width: 1280.0,
+            height: 680.0,
+        });
+        assert!(place.x >= -1280.0 && place.x + place.width + FRAME.0 <= 0.0);
+        assert!(place.y >= 40.0 && place.y + place.height + FRAME.1 <= 720.0);
+    }
+
+    #[test]
+    fn never_smaller_than_the_least_size() {
+        let place = first_place(area(300.0, 400.0));
+        assert_eq!((place.width, place.height), MIN_SIZE);
     }
 }

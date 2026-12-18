@@ -16,6 +16,9 @@ pub enum AddressError {
     Invalid,
     /// Nothing answers there (no connection, a timeout, a TLS error).
     Unreachable,
+    /// It answers over https, but this computer doesn't trust its certificate
+    /// (self-signed, expired, for another name).
+    UntrustedCertificate,
     /// Something answers, but not as Framepage does.
     NotFramepage,
     /// The address couldn't be written to the app's settings.
@@ -85,7 +88,13 @@ pub async fn check(server: &Url) -> Result<Url, AddressError> {
         .header("Accept", "application/json")
         .send()
         .await
-        .map_err(|_| AddressError::Unreachable)?;
+        .map_err(|err| {
+            if is_certificate_error(&err) {
+                AddressError::UntrustedCertificate
+            } else {
+                AddressError::Unreachable
+            }
+        })?;
     if response.status() != reqwest::StatusCode::OK {
         return Err(AddressError::NotFramepage);
     }
@@ -99,6 +108,48 @@ pub async fn check(server: &Url) -> Result<Url, AddressError> {
     } else {
         Err(AddressError::NotFramepage)
     }
+}
+
+/// The system's TLS errors that mean "the certificate isn't trusted". Windows
+/// (SChannel) gives codes, the same in every language of Windows: an unknown
+/// root, an expired certificate, one for another name, a broken chain.
+const WINDOWS_CERTIFICATE_ERRORS: [u32; 8] = [
+    0x800B_0109, // CERT_E_UNTRUSTEDROOT
+    0x800B_0101, // CERT_E_EXPIRED
+    0x800B_010F, // CERT_E_CN_NO_MATCH
+    0x800B_010A, // CERT_E_CHAINING
+    0x8009_0325, // SEC_E_UNTRUSTED_ROOT
+    0x8009_0327, // SEC_E_CERT_UNKNOWN
+    0x8009_0328, // SEC_E_CERT_EXPIRED
+    0x8009_0322, // SEC_E_WRONG_PRINCIPAL
+];
+
+/// Did the connection fail on the server's certificate? The error's causes
+/// are searched: a Windows code (above), or OpenSSL's "certificate verify
+/// failed" (Linux; OpenSSL's texts aren't translated).
+fn is_certificate_error(err: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(err);
+    while let Some(e) = cause {
+        if let Some(code) = e
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::raw_os_error)
+        {
+            // The HRESULT's bits as Windows hands them (a negative i32).
+            if WINDOWS_CERTIFICATE_ERRORS.contains(&(code as u32)) {
+                return true;
+            }
+        }
+        let text = e.to_string();
+        if text.contains("certificate verify failed")
+            || WINDOWS_CERTIFICATE_ERRORS
+                .iter()
+                .any(|c| text.contains(&format!("os error {}", *c as i32)))
+        {
+            return true;
+        }
+        cause = e.source();
+    }
+    false
 }
 
 /// Is this the body of Framepage's `/api/health` (`{"status": "ok", "version": …}`)?
@@ -217,5 +268,62 @@ mod tests {
         drop(listener);
         let url = Url::parse(&format!("http://{addr}/")).unwrap();
         assert_eq!(check(&url).await, Err(AddressError::Unreachable));
+    }
+
+    #[test]
+    fn certificate_errors_are_told_apart() {
+        let untrusted = std::io::Error::from_raw_os_error(0x800B_0109_u32 as i32);
+        assert!(is_certificate_error(&untrusted));
+        let wrapped = std::io::Error::other(untrusted);
+        assert!(is_certificate_error(&wrapped));
+        let openssl = std::io::Error::other(
+            "error:0A000086:SSL routines:tls_post_process_server_certificate:certificate verify failed",
+        );
+        assert!(is_certificate_error(&openssl));
+        let refused = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
+        assert!(!is_certificate_error(&refused));
+        let other_tls = std::io::Error::from_raw_os_error(0x8009_0308_u32 as i32); // SEC_E_INVALID_TOKEN
+        assert!(!is_certificate_error(&other_tls));
+    }
+
+    /// An https server with a new self-signed certificate for localhost that
+    /// answers like Framepage.
+    async fn serve_self_signed() -> Url {
+        let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
+        let identity = tokio_native_tls::native_tls::Identity::from_pkcs8(
+            cert.cert.pem().as_bytes(),
+            cert.signing_key.serialize_pem().as_bytes(),
+        )
+        .unwrap();
+        let acceptor = tokio_native_tls::TlsAcceptor::from(
+            tokio_native_tls::native_tls::TlsAcceptor::new(identity).unwrap(),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                let acceptor = acceptor.clone();
+                tokio::spawn(async move {
+                    // The client gives up during the handshake.
+                    let _ = acceptor.accept(socket).await;
+                });
+            }
+        });
+        Url::parse(&format!("https://localhost:{port}/")).unwrap()
+    }
+
+    #[tokio::test]
+    async fn check_tells_an_untrusted_certificate() {
+        let url = serve_self_signed().await;
+        assert_eq!(check(&url).await, Err(AddressError::UntrustedCertificate));
+    }
+
+    #[tokio::test]
+    async fn https_to_a_plain_http_server_is_not_a_certificate_error() {
+        let url =
+            serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").await;
+        let mut https = url.clone();
+        https.set_scheme("https").unwrap();
+        assert_eq!(check(&https).await, Err(AddressError::Unreachable));
     }
 }

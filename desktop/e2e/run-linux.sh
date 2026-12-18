@@ -5,7 +5,7 @@ set -eu
 
 # Files made here belong to the owner of the working copy, not to root.
 owner=$(stat -c %u:%g /src)
-trap 'chown -R "$owner" dist src-tauri/gen e2e/screenshots 2>/dev/null || true' EXIT
+trap 'chown -R "$owner" dist src-tauri/gen src-tauri/permissions e2e/screenshots 2>/dev/null || true' EXIT
 
 npm ci --no-audit --no-fund
 npx tauri build --no-bundle

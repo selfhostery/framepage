@@ -1,13 +1,13 @@
 // The address screen: the address is checked and saved by the app itself
 // (Rust, src-tauri/src/commands.rs), which then opens the server in this window.
 import { language, texts } from './i18n.js'
+import { invoke } from './vendor/tauri-api/core.js'
 
 const lang = language(navigator.languages?.length ? navigator.languages : [navigator.language])
 const t = (key) => texts[lang][key] ?? texts.en[key]
 document.documentElement.lang = lang
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t)
 
-const { invoke } = window.__TAURI__.core
 const form = document.querySelector('form')
 const input = document.getElementById('address')
 const note = document.getElementById('note')
@@ -53,6 +53,13 @@ form.addEventListener('submit', async (event) => {
 })
 
 cancel.addEventListener('click', () => invoke('back_to_server'))
+// Escape is Cancel, when there is a server to go back to.
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !cancel.hidden) {
+    event.preventDefault()
+    invoke('back_to_server')
+  }
+})
 
 const state = await invoke('screen_state')
 if (state.current) {

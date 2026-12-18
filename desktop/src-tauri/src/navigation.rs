@@ -27,13 +27,16 @@ pub fn app_url(path: &str) -> Url {
         .expect("a valid app URL")
 }
 
-/// Is this one of the app's own pages (the address screen)?
+/// Is this one of the app's own pages (the address screen)? Only this
+/// platform's exact origin: the same scheme and host, no port, no user.
 pub fn is_app_page(url: &Url) -> bool {
-    match url.scheme() {
-        "tauri" => url.host_str() == Some("localhost"),
-        "http" | "https" => url.host_str() == Some("tauri.localhost"),
-        _ => false,
-    }
+    // A `tauri:` URL's origin is opaque (never equal), so the parts are compared.
+    let app = app_url("");
+    url.scheme() == app.scheme()
+        && url.host_str() == app.host_str()
+        && url.port() == app.port()
+        && url.username().is_empty()
+        && url.password().is_none()
 }
 
 /// Decides a navigation of the window (or a new window, which never opens
@@ -100,14 +103,7 @@ mod tests {
 
     #[test]
     fn the_app_pages_stay_and_odd_schemes_are_refused() {
-        assert_eq!(
-            decide(&u("tauri://localhost/index.html"), None),
-            Decision::Stay
-        );
-        assert_eq!(
-            decide(&u("http://tauri.localhost/index.html"), None),
-            Decision::Stay
-        );
+        assert_eq!(decide(&app_url("index.html"), None), Decision::Stay);
         assert_eq!(decide(&u("about:blank"), None), Decision::Stay);
         for url in [
             "file:///C:/Windows/notepad.exe",
@@ -116,6 +112,33 @@ mod tests {
             "tauri://evil/",
         ] {
             assert_eq!(decide(&u(url), None), Decision::Refuse, "{url}");
+        }
+    }
+
+    #[test]
+    fn only_the_platforms_own_app_origin_is_the_app() {
+        let (own, other) = if cfg!(windows) {
+            (
+                "http://tauri.localhost/index.html",
+                "tauri://localhost/index.html",
+            )
+        } else {
+            (
+                "tauri://localhost/index.html",
+                "http://tauri.localhost/index.html",
+            )
+        };
+        assert!(is_app_page(&u(own)));
+        for url in [
+            other,
+            "http://tauri.localhost:8080/index.html",
+            "https://tauri.localhost/index.html",
+            "http://user@tauri.localhost/index.html",
+            "tauri://localhost:1/index.html",
+            "tauri://localhost.example.com/",
+            "http://evil.tauri.localhost/",
+        ] {
+            assert!(!is_app_page(&u(url)), "{url}");
         }
     }
 

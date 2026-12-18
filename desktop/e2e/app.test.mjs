@@ -208,6 +208,8 @@ test(
 )
 
 test('the server’s pages can’t call the app', async (t) => {
+  // No Tauri API is put on the pages (withGlobalTauri is off).
+  assert.equal(await app.execute(() => typeof window.__TAURI__), 'undefined')
   const results = await app.execute(async () => {
     const ipc = window.__TAURI_INTERNALS__
     if (!ipc) return ['no ipc']
@@ -223,17 +225,26 @@ test('the server’s pages can’t call the app', async (t) => {
   if (results[0] !== 'no ipc') assert.deepEqual(results, ['rejected', 'rejected', 'rejected'])
 })
 
-test('changing the server shows the one in use, and Cancel goes back to it', async () => {
+test('changing the server shows the one in use; Cancel and Escape go back to it', async () => {
   // The menu's Change server… opens this page; WebDriver can't press a native menu.
   const page = process.platform === 'win32' ? 'http://tauri.localhost/index.html' : 'tauri://localhost/index.html'
-  await app.url(page)
-  const input = await app.$('#address')
-  await input.waitForDisplayed({ timeout: 10_000 })
-  await app.waitUntil(async () => (await input.getValue()) === SERVER, { timeout: 5000 })
+  const open = async () => {
+    await app.url(page)
+    const input = await app.$('#address')
+    await input.waitForDisplayed({ timeout: 10_000 })
+    await app.waitUntil(async () => (await input.getValue()) === SERVER, { timeout: 5000 })
+  }
+  const back = async () => {
+    await waitForServer()
+    await (await home()).waitForDisplayed({ timeout: 30_000 })
+  }
+  await open()
   await shot('04-change-server')
   await app.$('button=Cancel').click()
-  await waitForServer()
-  await (await home()).waitForDisplayed({ timeout: 30_000 })
+  await back()
+  await open()
+  await app.keys('Escape')
+  await back()
 })
 
 // msedgedriver gives every session a new, empty WebView2 profile, so on
