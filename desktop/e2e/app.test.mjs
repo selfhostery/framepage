@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, afterEach, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -17,6 +18,7 @@ const APP = process.env.APP_PATH
 const SERVER = new URL(process.env.FRAMEPAGE_URL ?? 'http://127.0.0.1:4080').origin
 const SHOTS = process.env.SCREENSHOTS ?? join(import.meta.dirname, 'screenshots')
 const DRIVER_PORT = 4444
+const PROFILE = join(tmpdir(), `framepage-e2e-profile-${process.pid}`)
 // An address that answers, but not as Framepage: tauri-driver itself.
 const NOT_FRAMEPAGE = `http://127.0.0.1:${DRIVER_PORT}`
 
@@ -37,7 +39,10 @@ async function startApp() {
     logLevel: 'warn',
     connectionRetryCount: 5,
     capabilities: {
-      'tauri:options': { application: APP },
+      // On Windows msedgedriver gives every session a new WebView2 profile
+      // unless it is named: one for the whole run, so the next start keeps
+      // the cookie, as for a person.
+      'tauri:options': process.platform === 'win32' ? { application: APP, args: [`--user-data-dir=${PROFILE}`] } : { application: APP },
       // WebDriver classic: tauri-driver doesn't speak WebDriver BiDi.
       'wdio:enforceWebDriverClassic': true,
     },

@@ -39,10 +39,15 @@ pub fn create_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindo
         .on_new_window(move |url, _| {
             // A link with target="_blank" or window.open(): never a second
             // window of the app. The server's own pages open in this window.
+            // The window goes there after this answer: WebView2 ignores a
+            // navigation started while it waits for it.
             if follow(&popup, &url, true) {
-                if let Some(window) = popup.get_webview_window(MAIN) {
-                    let _ = window.navigate(url);
-                }
+                let app = popup.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Some(window) = app.get_webview_window(MAIN) {
+                        let _ = window.navigate(url);
+                    }
+                });
             }
             NewWindowResponse::Deny
         });
@@ -50,12 +55,12 @@ pub fn create_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindo
     #[cfg(windows)]
     let builder = {
         let mut builder = builder;
-        let env = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok();
-        if let Some(args) = crate::webview2::browser_args(env.as_deref()) {
+        let switches = crate::webview2::from_env();
+        if let Some(args) = switches.args {
             builder = builder.additional_browser_args(&args);
         }
-        if let Some(dir) = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").filter(|d| !d.is_empty()) {
-            builder = builder.data_directory(dir.into());
+        if let Some(dir) = switches.data_dir {
+            builder = builder.data_directory(dir);
         }
         builder
     };
