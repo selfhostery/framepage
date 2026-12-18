@@ -1,11 +1,12 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -79,26 +80,27 @@ func unmatched(t *testing.T, c *client) unmatchedAnswer {
 		if err := json.Unmarshal(readMediaBody(t, resp), &p); err != nil {
 			t.Fatal(err)
 		}
-		for _, l := range p.Libraries {
-			if l.Counts["unmatched"] == 0 {
-				continue
+		if p.Unmatched == 0 {
+			continue
+		}
+		resp = c.do(t, http.MethodGet, path+"?filter=unmatched", nil)
+		expectStatus(t, resp, http.StatusOK)
+		var page importPageBody
+		if err := json.Unmarshal(readMediaBody(t, resp), &page); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range page.Items {
+			it := unmatchedItem{Server: r.Library.Server.Name, Library: r.Library.Title, Title: r.Title, Year: r.Year, File: r.File, Candidates: r.Candidates}
+			if r.Reason != nil {
+				it.Reason = *r.Reason
 			}
-			q := url.Values{"server": {strconv.FormatInt(l.Server.ID, 10)}, "library": {l.Key}, "filter": {"unmatched"}}
-			resp := c.do(t, http.MethodGet, path+"?"+q.Encode(), nil)
-			expectStatus(t, resp, http.StatusOK)
-			var page importPageBody
-			if err := json.Unmarshal(readMediaBody(t, resp), &page); err != nil {
-				t.Fatal(err)
-			}
-			for _, r := range page.Items {
-				it := unmatchedItem{Server: l.Server.Name, Library: l.Title, Title: r.Title, Year: r.Year, File: r.File, Candidates: r.Candidates}
-				if r.Reason != nil {
-					it.Reason = *r.Reason
-				}
-				a.Items = append(a.Items, it)
-			}
+			a.Items = append(a.Items, it)
 		}
 	}
+	// By library, then by title as the page lists them.
+	slices.SortStableFunc(a.Items, func(x, y unmatchedItem) int {
+		return cmp.Or(strings.Compare(x.Server, y.Server), strings.Compare(x.Library, y.Library))
+	})
 	return a
 }
 

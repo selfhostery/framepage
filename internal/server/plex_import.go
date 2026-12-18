@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -74,19 +75,22 @@ func (s *server) handleChooseMediaLibraries(w http.ResponseWriter, r *http.Reque
 	s.writeMediaServerAccounts(w, r, u.ID)
 }
 
-type importLibraryJSON struct {
-	Server unmatchedServerJSON `json:"server"`
-	Key    string              `json:"key"`
-	Title  string              `json:"title"`
-	Type   string              `json:"type"`
-	Counts importCountsJSON    `json:"counts"`
+type importTypeJSON struct {
+	Type  string `json:"type"`
+	Ready int    `json:"ready"`
 }
 
 type importCountsJSON struct {
 	New       int `json:"new"`
 	Different int `json:"different"`
 	Same      int `json:"same"`
-	Unmatched int `json:"unmatched"`
+}
+
+// importPlexLibraryJSON is the library and server of an item that isn't
+// matched, to find it in Plex.
+type importPlexLibraryJSON struct {
+	Server unmatchedServerJSON `json:"server"`
+	Title  string              `json:"title"`
 }
 
 type importPlexJSON struct {
@@ -105,26 +109,28 @@ type importMineJSON struct {
 }
 
 // importItemJSON is a row of the import page: a matched title (titleId,
-// plex, mine, defaultStatus…) or an item that isn't matched (reason,
-// candidates, file, ignored).
+// categories, plex, mine, defaultStatus…) or an item that isn't matched
+// (library, reason, candidates, file, ignored).
 type importItemJSON struct {
-	ID             int64                `json:"id"`
-	Type           string               `json:"type"`
-	Title          string               `json:"title"`
-	Year           *int                 `json:"year"`
-	Category       string               `json:"category"`
-	TitleID        *string              `json:"titleId"`
-	PosterPath     string               `json:"posterPath"`
-	Plex           *importPlexJSON      `json:"plex"`
-	Mine           *importMineJSON      `json:"mine"`
-	DefaultStatus  *string              `json:"defaultStatus"`
-	Conflict       bool                 `json:"conflict"`
-	HeldBack       bool                 `json:"heldBack"`
-	EpisodesToTick int                  `json:"episodesToTick"`
-	Reason         *string              `json:"reason"`
-	Candidates     []mediaCandidateJSON `json:"candidates"`
-	File           *string              `json:"file"`
-	Ignored        bool                 `json:"ignored"`
+	ID             int64                  `json:"id"`
+	Type           string                 `json:"type"`
+	Title          string                 `json:"title"`
+	Year           *int                   `json:"year"`
+	State          string                 `json:"state"`
+	TitleID        *string                `json:"titleId"`
+	Categories     []string               `json:"categories"`
+	PosterPath     string                 `json:"posterPath"`
+	Library        *importPlexLibraryJSON `json:"library"`
+	Plex           *importPlexJSON        `json:"plex"`
+	Mine           *importMineJSON        `json:"mine"`
+	DefaultStatus  *string                `json:"defaultStatus"`
+	Conflict       bool                   `json:"conflict"`
+	HeldBack       bool                   `json:"heldBack"`
+	EpisodesToTick int                    `json:"episodesToTick"`
+	Reason         *string                `json:"reason"`
+	Candidates     []mediaCandidateJSON   `json:"candidates"`
+	File           *string                `json:"file"`
+	Ignored        bool                   `json:"ignored"`
 }
 
 func halvesJSON(v *int) *float64 {
@@ -135,13 +141,15 @@ func halvesJSON(v *int) *float64 {
 	return &f
 }
 
-// GET /api/me/media/server-accounts/{id}/import?server=&library=&filter=
-// &q=&ignored=&offset=&limit= → the account's import page: its libraries
-// (tabs) with the rows counted by category, and one page of the rows of a
-// library and a category (the first library and new by default). From the
-// database only; opening it marks the bell's "ready to import" of the
-// account done. 409 import_not_ready while the libraries aren't chosen or
-// are being read.
+// GET /api/me/media/server-accounts/{id}/import?type=&filter=&category=
+// &q=&ignored=&offset=&limit= → the account's import page: its types of
+// titles (tabs) with how many can be imported, and one page of the rows of
+// a type and a state (the first type with something to import, and new, by
+// default), of the categories asked (any of them; every one when none);
+// filter=unmatched: the items not matched, of every type. One row per
+// title, however many libraries have it. From the database only; opening
+// it marks the bell's "ready to import" of the account done. 409
+// import_not_ready while the libraries aren't chosen or are being read.
 func (s *server) handlePlexImport(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentAccount(r)
 	id, ok := mediaServerAccountID(w, r)
@@ -150,21 +158,23 @@ func (s *server) handlePlexImport(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	p := problems{}
-	f := catalog.ImportFilter{Limit: importPageSize, LibraryKey: q.Get("library"), Category: q.Get("filter"), Query: q.Get("q")}
-	if f.Category == "" {
-		f.Category = catalog.ImportNew
-	} else if !slices.Contains(catalog.ImportCategories, f.Category) {
+	f := catalog.ImportFilter{Limit: importPageSize, Type: q.Get("type"), State: q.Get("filter"), Query: q.Get("q")}
+	if f.State == "" {
+		f.State = catalog.ImportNew
+	} else if !slices.Contains(catalog.ImportStates, f.State) {
 		p.add("filter", problemInvalid)
 	}
-	if v := q.Get("server"); v != "" {
-		n, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || n < 1 {
-			p.add("server", problemInvalid)
-		}
-		f.ServerID = n
+	if f.Type != "" && f.Type != store.TitleTypeMovie && f.Type != store.TitleTypeSeries {
+		p.add("type", problemInvalid)
 	}
-	if (f.ServerID == 0) != (f.LibraryKey == "") {
-		p.add("library", problemRequired)
+	for _, c := range q["category"] {
+		if !slices.Contains(store.CategoriesOf(store.TitleTypeMovie), c) {
+			p.add("category", problemInvalid)
+			break
+		}
+		if !slices.Contains(f.Categories, c) {
+			f.Categories = append(f.Categories, c)
+		}
 	}
 	switch q.Get("ignored") {
 	case "", "0", "false":
@@ -201,31 +211,36 @@ func (s *server) handlePlexImport(w http.ResponseWriter, r *http.Request) {
 	}
 	lang := langOf(r)
 	out := struct {
-		Libraries []importLibraryJSON `json:"libraries"`
-		Server    *int64              `json:"server"`
-		Library   *string             `json:"library"`
-		Filter    string              `json:"filter"`
-		Matching  int                 `json:"matching"`
-		Ignored   int                 `json:"ignored"`
-		NoKey     int                 `json:"noKey"`
-		Waiting   int                 `json:"waiting"`
-		Items     []importItemJSON    `json:"items"`
-	}{Libraries: []importLibraryJSON{}, Filter: f.Category, Matching: page.Matching, Ignored: page.Ignored, NoKey: page.NoKey, Waiting: page.Waiting, Items: []importItemJSON{}}
-	for _, l := range page.Libraries {
-		out.Libraries = append(out.Libraries, importLibraryJSON{
-			Server: unmatchedServerJSON{ID: l.ServerID, Name: l.ServerName}, Key: l.Key, Title: l.Title, Type: l.Type,
-			Counts: importCountsJSON{New: l.Counts[catalog.ImportNew], Different: l.Counts[catalog.ImportDifferent],
-				Same: l.Counts[catalog.ImportSame], Unmatched: l.Counts[catalog.ImportUnmatched]}})
+		Types          []importTypeJSON `json:"types"`
+		Unmatched      int              `json:"unmatched"`
+		Type           *string          `json:"type"`
+		Filter         string           `json:"filter"`
+		Categories     []string         `json:"categories"`
+		Counts         importCountsJSON `json:"counts"`
+		CategoryCounts map[string]int   `json:"categoryCounts"`
+		Matching       int              `json:"matching"`
+		Ignored        int              `json:"ignored"`
+		NoKey          int              `json:"noKey"`
+		Waiting        int              `json:"waiting"`
+		Items          []importItemJSON `json:"items"`
+	}{Types: []importTypeJSON{}, Unmatched: page.Unmatched, Filter: f.State, Categories: []string{}, CategoryCounts: map[string]int{},
+		Counts:   importCountsJSON{New: page.Counts[catalog.ImportNew], Different: page.Counts[catalog.ImportDifferent], Same: page.Counts[catalog.ImportSame]},
+		Matching: page.Matching, Ignored: page.Ignored, NoKey: page.NoKey, Waiting: page.Waiting, Items: []importItemJSON{}}
+	for _, t := range page.Types {
+		out.Types = append(out.Types, importTypeJSON{Type: t.Type, Ready: t.Ready})
 	}
-	if page.ServerID != 0 {
-		sid, key := page.ServerID, page.LibraryKey
-		out.Server, out.Library = &sid, &key
+	if page.Type != "" {
+		typ := page.Type
+		out.Type = &typ
+		out.Categories = append(out.Categories, f.Categories...)
+		maps.Copy(out.CategoryCounts, page.CategoryCounts)
 	}
 	for _, row := range page.Rows {
 		it := row.Item
-		j := importItemJSON{ID: it.ID, Type: it.TitleType(), Title: it.Title, Year: nullInt(it.Year), Category: row.Category,
-			Candidates: []mediaCandidateJSON{}}
-		if row.Category == catalog.ImportUnmatched {
+		j := importItemJSON{ID: it.ID, Type: it.TitleType(), Title: it.Title, Year: nullInt(it.Year), State: row.State,
+			Categories: []string{}, Candidates: []mediaCandidateJSON{}}
+		if row.State == catalog.ImportUnmatched {
+			j.Library = &importPlexLibraryJSON{Server: unmatchedServerJSON{ID: row.Library.ServerID, Name: row.Library.ServerName}, Title: row.Library.Title}
 			j.Reason, j.File, j.Ignored = nullString(it.Reason), nullString(it.File), it.Ignored
 			for _, c := range it.Candidates {
 				j.Candidates = append(j.Candidates, mediaCandidateJSON{Title: c.Title, Year: nullInt(c.Year)})
@@ -238,6 +253,7 @@ func (s *server) handlePlexImport(w http.ResponseWriter, r *http.Request) {
 			j.TitleID = &pid
 			j.PosterPath = row.Title.Text(lang).PosterPath
 		}
+		j.Categories = append(j.Categories, row.Categories...)
 		px := row.Plex
 		pj := &importPlexJSON{Status: px.Status, WatchedAt: px.WatchedAt, Progress: px.Progress, Rating: halvesJSON(px.Rating), Plays: px.Plays}
 		if it.Type == "show" {
@@ -251,7 +267,7 @@ func (s *server) handlePlexImport(w http.ResponseWriter, r *http.Request) {
 		def := row.DefaultStatus
 		j.DefaultStatus = &def
 		j.Conflict, j.HeldBack = row.Conflict, row.HeldBack
-		if row.Category != catalog.ImportSame {
+		if row.State != catalog.ImportSame {
 			j.EpisodesToTick = len(row.Tick)
 		}
 		out.Items = append(out.Items, j)
@@ -270,8 +286,8 @@ func (s *server) importError(w http.ResponseWriter, r *http.Request, err error) 
 		writeError(w, http.StatusConflict, "library_changed", "the library changed meanwhile; nothing was imported")
 	case errors.Is(err, catalog.ErrImportTitle):
 		writeValidation(w, problems{"titles": problemNotAllowed})
-	case errors.Is(err, catalog.ErrImportLibrary):
-		writeValidation(w, problems{"library": problemNotAllowed})
+	case errors.Is(err, catalog.ErrImportType):
+		writeValidation(w, problems{"type": problemNotAllowed})
 	case errors.Is(err, catalog.ErrImportStatus):
 		writeValidation(w, problems{"titles": problemInvalid})
 	default:

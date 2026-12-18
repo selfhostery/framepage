@@ -79,6 +79,9 @@ type PlexImport struct {
 	Facts     map[TitleKey]*PlexImportFacts
 	// Entries are the user's library entries, by title.
 	Entries map[int64]LibraryEntry
+	// Categories are the categories of the items' titles in the catalog,
+	// by title, in the order of their type's set.
+	Categories map[int64][]string
 }
 
 // readLibrariesOf selects the libraries the account (?) reads now, on
@@ -91,7 +94,7 @@ const readLibrariesOf = `
 // PlexImportOf reads the import page's data of the user's account, from the
 // database only. ErrNotFound: not the user's account.
 func (s *Store) PlexImportOf(ctx context.Context, accountID, mediaServerAccountID int64) (PlexImport, error) {
-	out := PlexImport{Facts: map[TitleKey]*PlexImportFacts{}, Entries: map[int64]LibraryEntry{}}
+	out := PlexImport{Facts: map[TitleKey]*PlexImportFacts{}, Entries: map[int64]LibraryEntry{}, Categories: map[int64][]string{}}
 	// One snapshot.
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -163,6 +166,9 @@ func (s *Store) PlexImportOf(ctx context.Context, accountID, mediaServerAccountI
 		return out, err
 	}
 
+	if err := plexImportCategories(ctx, tx, mediaServerAccountID, out.Categories); err != nil {
+		return out, err
+	}
 	if err := plexImportStates(ctx, tx, mediaServerAccountID, out.Facts); err != nil {
 		return out, err
 	}
@@ -197,6 +203,39 @@ func (s *Store) PlexImportOf(ctx context.Context, accountID, mediaServerAccountI
 		return out, err
 	}
 	return out, tx.Commit()
+}
+
+// plexImportCategories reads the categories of the catalog's titles of the
+// matched items of the libraries the account reads.
+func plexImportCategories(ctx context.Context, tx *sql.Tx, mediaServerAccountID int64, out map[int64][]string) error {
+	rows, err := tx.QueryContext(ctx, `
+		WITH libs AS (`+readLibrariesOf+`)
+		SELECT DISTINCT t.id, t.type, c.category
+		FROM libs JOIN media_server_items i ON i.server_id = libs.server_id AND i.library_key = libs.library_key
+		JOIN titles t ON t.type = CASE i.type WHEN 'show' THEN 'series' ELSE 'movie' END AND t.tmdb_id = i.tmdb_id
+		JOIN title_categories c ON c.title_id = t.id
+		WHERE i.type IN ('movie', 'show') AND `+matchedItem, mediaServerAccountID)
+	if err != nil {
+		return fmt.Errorf("import categories: %w", err)
+	}
+	defer rows.Close()
+	types := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var typ, c string
+		if err := rows.Scan(&id, &typ, &c); err != nil {
+			return err
+		}
+		types[id] = typ
+		out[id] = append(out[id], c)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, cs := range out {
+		out[id] = SortCategories(types[id], cs)
+	}
+	return nil
 }
 
 // factsOf is the facts of a title, made when first asked.

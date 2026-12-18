@@ -19,7 +19,7 @@ import (
 // worked out from the database each time, so a title imported is "Same"
 // at once.
 
-// The categories of the import page.
+// The states of a row of the import page.
 const (
 	ImportNew       = "new"       // in Plex, not in the user's library
 	ImportDifferent = "different" // in the library, Plex knows more: a status, episodes or a rating
@@ -27,8 +27,8 @@ const (
 	ImportUnmatched = "unmatched" // Framepage can't tell which title it is
 )
 
-// ImportCategories are the categories in the page's order.
-var ImportCategories = []string{ImportNew, ImportDifferent, ImportSame, ImportUnmatched}
+// ImportStates are the states in the page's order.
+var ImportStates = []string{ImportNew, ImportDifferent, ImportSame, ImportUnmatched}
 
 // ErrImportNotReady: the account's libraries aren't chosen yet, or its first
 // read (or the read of a library turned on) still runs.
@@ -53,14 +53,20 @@ type ImportPlex struct {
 	Plays int
 }
 
-// ImportRow is a movie or series of a library, compared with the user's
-// library.
+// ImportRow is a title of the libraries, compared with the user's library:
+// one row per title, however many libraries and servers have it (what Plex
+// says of it comes from all of them), or an item that isn't matched.
 type ImportRow struct {
-	Item     store.PlexImportItem
-	Category string
+	// Item is the title's first item (an item that isn't matched: itself).
+	Item  store.PlexImportItem
+	State string
+	// Library is the library of an item that isn't matched, to find it in Plex.
+	Library store.PlexImportLibrary
 	// The rest is for a matched title only.
 	Title *store.Title
-	Plex  ImportPlex
+	// Categories are the title's categories in the catalog.
+	Categories []string
+	Plex       ImportPlex
 	// Mine is the user's entry; nil when the title isn't in the library.
 	Mine *store.LibraryEntry
 	// DefaultStatus is the status the import gives by default: Plex's,
@@ -77,21 +83,25 @@ type ImportRow struct {
 
 // selectable tells whether the import can take the row.
 func (r ImportRow) selectable() bool {
-	return r.Category == ImportNew || r.Category == ImportDifferent
+	return r.State == ImportNew || r.State == ImportDifferent
 }
 
-// ImportLibrary is a tab of the page: a library the account reads, with its
-// rows counted by category.
-type ImportLibrary struct {
-	store.PlexImportLibrary
-	Counts map[string]int
+// ImportType is a tab of the page: a type of titles of the user's library
+// types that the account reads a library of, with how many of its titles
+// can be imported (new or different).
+type ImportType struct {
+	Type  string
+	Ready int
 }
 
 // ImportFilter picks the rows of a page.
 type ImportFilter struct {
-	ServerID   int64
-	LibraryKey string
-	Category   string
+	// Type is the tab, movie or series; "" for the first with something to
+	// import. The items not matched (State ImportUnmatched) are of every type.
+	Type  string
+	State string
+	// Categories: only the titles of any of these categories; none: all.
+	Categories []string
 	Query      string
 	// Ignored: the items that aren't matched and that the user ignored are
 	// listed too.
@@ -99,16 +109,21 @@ type ImportFilter struct {
 	Offset, Limit int
 }
 
-// ImportPage is one page of a library's rows.
+// ImportPage is one page of the rows of a type and a state.
 type ImportPage struct {
-	Libraries []ImportLibrary
-	// ServerID and LibraryKey: the library of the rows (the first one when
-	// none was asked; 0 and "" when the account reads none).
-	ServerID   int64
-	LibraryKey string
-	Rows       []ImportRow
+	Types []ImportType
+	// Unmatched counts the items not matched, the ignored ones left out.
+	Unmatched int
+	// Type is the type of the rows: "" for the items not matched, and when
+	// the account reads no library of the user's types.
+	Type string
+	// Counts: the type's titles by state, of the categories asked;
+	// CategoryCounts: by category, of the state asked (a title of two
+	// categories counts in both).
+	Counts, CategoryCounts map[string]int
+	Rows                   []ImportRow
 	// Matching counts the rows the filter matches; Ignored the ignored items
-	// that aren't matched in the library.
+	// that aren't matched.
 	Matching, Ignored int
 	// NoKey counts the titles of the libraries Framepage can't get without
 	// a TMDB key (matched but not in the catalog, or not matched yet); 0
@@ -120,7 +135,9 @@ type ImportPage struct {
 }
 
 // importRows compares every movie and series of the account's libraries of
-// the types with the user's library. missing counts the matched titles the
+// the types with the user's library: one row per title (with its first item;
+// what Plex says of it comes from every library and server the account
+// reads) and one per item that isn't matched. missing counts the matched titles the
 // catalog lacks (each once), pending the items not matched yet: neither has
 // a row yet.
 func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountID int64, types []string) (libs []store.PlexImportLibrary, rows []ImportRow, missing, pending int, err error) {
@@ -153,6 +170,7 @@ func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountI
 	}
 	now := s.Now()
 	lacked := map[store.TitleKey]bool{}
+	seen := map[int64]bool{}
 	for _, it := range d.Items {
 		if !typeAllowed(types, it.TitleType()) {
 			continue
@@ -160,7 +178,12 @@ func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountI
 		r := ImportRow{Item: it}
 		switch {
 		case it.Match == "none":
-			r.Category = ImportUnmatched
+			r.State = ImportUnmatched
+			if i := slices.IndexFunc(d.Libraries, func(l store.PlexImportLibrary) bool {
+				return l.ServerID == it.ServerID && l.Key == it.LibraryKey
+			}); i >= 0 {
+				r.Library = d.Libraries[i]
+			}
 			rows = append(rows, r)
 			continue
 		case it.Match == "":
@@ -173,7 +196,11 @@ func (s *Service) importRows(ctx context.Context, accountID, mediaServerAccountI
 				lacked[k] = true
 			} // the catalog lacks it yet: the next read brings it
 			continue
+		case seen[it.TitleID]:
+			continue // in another library too: one row
 		}
+		seen[it.TitleID] = true
+		r.Categories = d.Categories[it.TitleID]
 		f := d.Facts[store.TitleKey{Type: it.TitleType(), TMDBID: it.TMDBID}]
 		if f == nil {
 			f = &store.PlexImportFacts{}
@@ -291,13 +318,13 @@ func plexSeries(f *store.PlexImportFacts, eps []store.EpisodeRef, ticked map[int
 	return p, tick
 }
 
-// compare fills the row's default status, its conflict and its category
+// compare fills the row's default status, its conflict and its state
 // (docs/media-servers.md, "Import from Plex").
 func compare(r *ImportRow) {
 	p := r.Plex.Status
 	if r.Mine == nil {
 		r.DefaultStatus = p
-		r.Category = ImportNew
+		r.State = ImportNew
 		return
 	}
 	mine := r.Mine.Status
@@ -315,11 +342,11 @@ func compare(r *ImportRow) {
 	ticks := len(r.Tick) > 0 && ticksAllowed(r.DefaultStatus)
 	switch {
 	case r.DefaultStatus != mine, ticks:
-		r.Category = ImportDifferent
+		r.State = ImportDifferent
 	case r.Plex.Rating != nil && r.DefaultStatus != store.StatusPlanning && (r.Mine.Rating == nil || *r.Mine.Rating != *r.Plex.Rating):
-		r.Category = ImportDifferent
+		r.State = ImportDifferent
 	default:
-		r.Category = ImportSame
+		r.State = ImportSame
 	}
 }
 
@@ -352,44 +379,70 @@ func (s *Service) PlexImport(ctx context.Context, accountID, mediaServerAccountI
 			page.NoKey = missing + pending
 		}
 	}
-	in := func(r ImportRow, l store.PlexImportLibrary) bool {
-		return r.Item.ServerID == l.ServerID && r.Item.LibraryKey == l.Key
+	// The tabs: the types (in their order) the account reads a library of.
+	for _, typ := range []string{store.TitleTypeMovie, store.TitleTypeSeries} {
+		if slices.ContainsFunc(libs, func(l store.PlexImportLibrary) bool { return store.LibraryTitleType(l.Type) == typ }) {
+			page.Types = append(page.Types, ImportType{Type: typ})
+		}
 	}
-	for _, l := range libs {
-		il := ImportLibrary{PlexImportLibrary: l, Counts: map[string]int{}}
-		for _, c := range ImportCategories {
-			il.Counts[c] = 0
+	for _, r := range rows {
+		switch {
+		case r.State == ImportUnmatched && !r.Item.Ignored:
+			page.Unmatched++
+		case r.selectable():
+			for i := range page.Types {
+				if page.Types[i].Type == r.Item.TitleType() {
+					page.Types[i].Ready++
+				}
+			}
+		}
+	}
+	if f.State != ImportUnmatched {
+		switch {
+		case f.Type == "" && len(page.Types) > 0:
+			// The first type with something to import, else the first.
+			f.Type = page.Types[0].Type
+			for _, t := range page.Types {
+				if t.Ready > 0 {
+					f.Type = t.Type
+					break
+				}
+			}
+		case f.Type != "" && !slices.ContainsFunc(page.Types, func(t ImportType) bool { return t.Type == f.Type }):
+			return page, ErrImportType
+		}
+		page.Type = f.Type
+		page.Counts, page.CategoryCounts = map[string]int{}, map[string]int{}
+		for _, st := range ImportStates[:3] {
+			page.Counts[st] = 0
+		}
+		for _, c := range store.CategoriesOf(f.Type) {
+			page.CategoryCounts[c] = 0
 		}
 		for _, r := range rows {
-			if in(r, l) && !(r.Category == ImportUnmatched && r.Item.Ignored) {
-				il.Counts[r.Category]++
+			if r.State == ImportUnmatched || r.Item.TitleType() != f.Type {
+				continue
+			}
+			if inCategories(r, f.Categories) {
+				page.Counts[r.State]++
+			}
+			if r.State == f.State {
+				for _, c := range r.Categories {
+					page.CategoryCounts[c]++
+				}
 			}
 		}
-		page.Libraries = append(page.Libraries, il)
 	}
-	if f.ServerID == 0 && len(page.Libraries) > 0 {
-		// The first library with something to import, else the first.
-		first := page.Libraries[0]
-		for _, l := range page.Libraries {
-			if l.Counts[ImportNew]+l.Counts[ImportDifferent] > 0 {
-				first = l
-				break
-			}
-		}
-		f.ServerID, f.LibraryKey = first.ServerID, first.Key
-	} else if f.ServerID != 0 && !slices.ContainsFunc(libs, func(l store.PlexImportLibrary) bool {
-		return l.ServerID == f.ServerID && l.Key == f.LibraryKey
-	}) {
-		return page, ErrImportLibrary
-	}
-	page.ServerID, page.LibraryKey = f.ServerID, f.LibraryKey
 	q := strings.ToLower(strings.TrimSpace(f.Query))
 	var match []ImportRow
 	for _, r := range rows {
-		if r.Item.ServerID != f.ServerID || r.Item.LibraryKey != f.LibraryKey || r.Category != f.Category {
+		if r.State != f.State {
 			continue
 		}
-		if r.Category == ImportUnmatched && r.Item.Ignored {
+		if r.State != ImportUnmatched && (r.Item.TitleType() != f.Type || !inCategories(r, f.Categories)) {
+			continue
+		}
+		if r.State == ImportUnmatched && r.Item.Ignored {
 			page.Ignored++
 			if !f.Ignored {
 				continue
@@ -431,6 +484,12 @@ func (s *Service) PlexImport(ctx context.Context, accountID, mediaServerAccountI
 		return page, err
 	}
 	return page, nil
+}
+
+// inCategories tells whether the row's title is of any of the categories
+// (of every one when none is given).
+func inCategories(r ImportRow, categories []string) bool {
+	return len(categories) == 0 || slices.ContainsFunc(r.Categories, func(c string) bool { return slices.Contains(categories, c) })
 }
 
 // importReady answers ErrImportNotReady while the account is not ready to
@@ -511,9 +570,9 @@ var (
 	ErrImportStatus = errors.New("catalog: not a status of the title")
 	// ErrImportChanged: the library changed meanwhile; nothing was imported.
 	ErrImportChanged = errors.New("catalog: the library changed meanwhile")
-	// ErrImportLibrary: a library the account doesn't read (turned off,
-	// gone, or of a type turned off).
-	ErrImportLibrary = errors.New("catalog: not a library of the import page")
+	// ErrImportType: a type of titles the page has no tab of (turned off in
+	// the user's library types, or the account reads no library of it).
+	ErrImportType = errors.New("catalog: not a type of the import page")
 )
 
 // ApplyImport imports the titles picked from the account's libraries in
@@ -607,7 +666,7 @@ func (s *Service) ApplyImport(ctx context.Context, accountID, mediaServerAccount
 		imported[r.Item.TitleID] = true
 	}
 	for _, r := range after {
-		if r.Category == ImportDifferent && imported[r.Item.TitleID] {
+		if r.State == ImportDifferent && imported[r.Item.TitleID] {
 			res.Different++
 			imported[r.Item.TitleID] = false
 		}

@@ -17,13 +17,21 @@ import (
 // Import from Plex (docs/media-servers.md, "Import from Plex").
 
 type importRowBody struct {
-	ID       int64   `json:"id"`
-	Type     string  `json:"type"`
-	Title    string  `json:"title"`
-	Year     *int    `json:"year"`
-	Category string  `json:"category"`
-	TitleID  *string `json:"titleId"`
-	Plex     *struct {
+	ID         int64    `json:"id"`
+	Type       string   `json:"type"`
+	Title      string   `json:"title"`
+	Year       *int     `json:"year"`
+	State      string   `json:"state"`
+	TitleID    *string  `json:"titleId"`
+	Categories []string `json:"categories"`
+	Library    *struct {
+		Server struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+		} `json:"server"`
+		Title string `json:"title"`
+	} `json:"library"`
+	Plex *struct {
 		Status          string   `json:"status"`
 		WatchedAt       *string  `json:"watchedAt"`
 		Progress        *int     `json:"progress"`
@@ -51,27 +59,34 @@ type importCandidateBody struct {
 	Year  *int   `json:"year"`
 }
 
-type importLibraryBody struct {
-	Server struct {
-		ID   int64  `json:"id"`
-		Name string `json:"name"`
-	} `json:"server"`
-	Key    string         `json:"key"`
-	Title  string         `json:"title"`
-	Type   string         `json:"type"`
-	Counts map[string]int `json:"counts"`
+type importTypeBody struct {
+	Type  string `json:"type"`
+	Ready int    `json:"ready"`
 }
 
 type importPageBody struct {
-	Libraries []importLibraryBody `json:"libraries"`
-	Server    *int64              `json:"server"`
-	Library   *string             `json:"library"`
-	Filter    string              `json:"filter"`
-	Matching  int                 `json:"matching"`
-	Ignored   int                 `json:"ignored"`
-	NoKey     int                 `json:"noKey"`
-	Waiting   int                 `json:"waiting"`
-	Items     []importRowBody     `json:"items"`
+	Types          []importTypeBody `json:"types"`
+	Unmatched      int              `json:"unmatched"`
+	Type           *string          `json:"type"`
+	Filter         string           `json:"filter"`
+	Categories     []string         `json:"categories"`
+	Counts         map[string]int   `json:"counts"`
+	CategoryCounts map[string]int   `json:"categoryCounts"`
+	Matching       int              `json:"matching"`
+	Ignored        int              `json:"ignored"`
+	NoKey          int              `json:"noKey"`
+	Waiting        int              `json:"waiting"`
+	Items          []importRowBody  `json:"items"`
+}
+
+// tabs are the page's tabs with how many titles each can import:
+// "movie 8, series 1".
+func (p importPageBody) tabs() string {
+	var out []string
+	for _, t := range p.Types {
+		out = append(out, t.Type+" "+strconv.Itoa(t.Ready))
+	}
+	return strings.Join(out, ", ")
 }
 
 // importPath is the import page of c's only Plex account.
@@ -93,7 +108,7 @@ func openImport(t *testing.T, c *client, q url.Values) importPageBody {
 	if err := json.Unmarshal(readMediaBody(t, resp), &b); err != nil {
 		t.Fatal(err)
 	}
-	if b.Items == nil || b.Libraries == nil {
+	if b.Items == nil || b.Types == nil || b.Categories == nil || b.CategoryCounts == nil {
 		t.Fatal("null lists, want []")
 	}
 	return b
@@ -123,19 +138,19 @@ type importResultBody struct {
 	Different int `json:"different"`
 }
 
-// expectDefaultTab checks that the page opened without a library is the
-// first one with something to import (else the first).
+// expectDefaultTab checks that the page opened without a type is the first
+// one with something to import (else the first).
 func expectDefaultTab(t *testing.T, p importPageBody) {
 	t.Helper()
-	want := p.Libraries[0]
-	for _, l := range p.Libraries {
-		if l.Counts["new"]+l.Counts["different"] > 0 {
-			want = l
+	want := p.Types[0]
+	for _, ty := range p.Types {
+		if ty.Ready > 0 {
+			want = ty
 			break
 		}
 	}
-	if p.Server == nil || *p.Server != want.Server.ID || *p.Library != want.Key {
-		t.Fatalf("default tab %v/%v, want %s · %s", p.Server, p.Library, want.Server.Name, want.Title)
+	if p.Type == nil || *p.Type != want.Type {
+		t.Fatalf("default tab %v, want %s (%s)", p.Type, want.Type, p.tabs())
 	}
 }
 
@@ -151,17 +166,13 @@ func applyImport(t *testing.T, c *client, body map[string]any) importResultBody 
 	return b
 }
 
-// homeTab picks a library of the home server by its title.
-func homeTab(t *testing.T, p importPageBody, title, filter string) url.Values {
-	t.Helper()
-	for _, l := range p.Libraries {
-		if l.Server.Name == "Example Home" && l.Title == title {
-			return url.Values{"server": {strconv.FormatInt(l.Server.ID, 10)}, "library": {l.Key}, "filter": {filter}}
-		}
-	}
-	t.Fatalf("no home library %s in %+v", title, p.Libraries)
-	return nil
+// tab is the query of a type's tab with a filter and the categories.
+func tab(typ, filter string, categories ...string) url.Values {
+	return url.Values{"type": {typ}, "filter": {filter}, "category": categories}
 }
+
+// unmatchedTab is the query of the tab Not matched.
+var unmatchedTab = url.Values{"filter": {"unmatched"}}
 
 // entryOf is the user's entry of a title in the database: its status, its
 // rating (half points, 0: none) and its episodes ticked; "" when the title
@@ -233,17 +244,22 @@ func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
 		t.Fatalf("notifications after another sync: %v", n)
 	}
 
-	// The page: a tab per library, by server and title, the first one open.
+	// The page: a tab per type of titles, with what it can import, the
+	// first one open: the movies of every library together.
 	p := openImport(t, anna, nil)
-	var tabs []string
-	for _, l := range p.Libraries {
-		tabs = append(tabs, l.Server.Name+"/"+l.Title+" "+strconv.Itoa(l.Counts["new"])+"/"+strconv.Itoa(l.Counts["unmatched"]))
+	if got := p.tabs(); got != "movie 8, series 1" || p.Unmatched != 1 {
+		t.Fatalf("tabs: %s, not matched %d", got, p.Unmatched)
 	}
-	if got := strings.Join(tabs, ", "); got != "Example Friend/Movies 1/0, Example Home/Family Movies 1/0, Example Home/Movies 6/1, Example Home/TV Shows 1/0" {
-		t.Fatalf("tabs: %s", got)
-	}
-	if p.Server == nil || *p.Server != p.Libraries[0].Server.ID || p.Filter != "new" || p.Matching != 1 || p.Items[0].Title != "Parasite" || p.NoKey != 0 || p.Waiting != 0 {
+	if p.Type == nil || *p.Type != "movie" || p.Filter != "new" || p.Matching != 8 || p.Items[0].Title != "Arrival" || p.NoKey != 0 || p.Waiting != 0 ||
+		p.Counts["new"] != 8 || p.Counts["different"] != 0 || p.Counts["same"] != 0 {
 		t.Fatalf("the first tab: %+v", p)
+	}
+	// The categories of the movies, of the state shown: Spirited Away is anime.
+	if c := p.CategoryCounts; len(c) != 4 || c["live_action"] != 7 || c["anime"] != 1 || c["animation"] != 0 || c["documentary"] != 0 {
+		t.Fatalf("category counts: %v", c)
+	}
+	if r := importRow(t, p, "Spirited Away"); strings.Join(r.Categories, ",") != "anime" || r.Library != nil {
+		t.Fatalf("Spirited Away: %+v", r)
 	}
 	// Opening it ends the notice.
 	if n := bellNotifications(t, anna); len(n) != 0 {
@@ -251,7 +267,7 @@ func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
 	}
 
 	// Plex's values, as the rules say.
-	movies := openImport(t, anna, homeTab(t, p, "Movies", "new"))
+	movies := openImport(t, anna, tab("movie", "new"))
 	arrival := importRow(t, movies, "Arrival")
 	if arrival.Plex.Status != "completed" || arrival.Plex.Rating == nil || *arrival.Plex.Rating != 8 || arrival.Plex.Plays != 1 ||
 		arrival.Plex.WatchedAt == nil || arrival.Mine != nil || *arrival.DefaultStatus != "completed" || arrival.TitleID == nil || *arrival.TitleID != pidOf(arrivalID) {
@@ -263,7 +279,7 @@ func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
 	if r := importRow(t, movies, "Interstellar"); r.Plex.Status != "planning" || *r.DefaultStatus != "planning" || r.Plex.WatchedAt != nil {
 		t.Fatalf("Interstellar: %+v", r)
 	}
-	sev := importRow(t, openImport(t, anna, homeTab(t, p, "TV Shows", "new")), "Severance")
+	sev := importRow(t, openImport(t, anna, tab("series", "new")), "Severance")
 	if sev.Type != "series" || sev.Plex.Status != "watching" || sev.Plex.EpisodesWatched == nil || *sev.Plex.EpisodesWatched != 1 ||
 		*sev.Plex.EpisodesAired != 5 || sev.EpisodesToTick != 1 {
 		t.Fatalf("Severance: %+v", sev)
@@ -272,8 +288,8 @@ func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
 	if n := importReady(t, boris); n == 0 {
 		t.Fatal("Boris has no notice of his own")
 	}
-	bp := openImport(t, boris, nil)
-	if r := importRow(t, openImport(t, boris, homeTab(t, bp, "Movies", "new")), "Arrival"); r.Plex.Status != "planning" || r.Plex.Rating != nil || r.Plex.Plays != 0 {
+	openImport(t, boris, nil)
+	if r := importRow(t, openImport(t, boris, tab("movie", "new")), "Arrival"); r.Plex.Status != "planning" || r.Plex.Rating != nil || r.Plex.Plays != 0 {
 		t.Fatalf("Arrival on Boris' page: %+v", r)
 	}
 
@@ -295,10 +311,8 @@ func TestWithoutATMDBKeyTheImportPageSaysHowManyTitlesWaitForIt(t *testing.T) {
 	if p.NoKey == 0 || p.Waiting != 0 {
 		t.Fatalf("no key: %+v", p)
 	}
-	for _, l := range p.Libraries {
-		if l.Counts["new"]+l.Counts["different"]+l.Counts["same"] != 0 {
-			t.Errorf("%s without a key: %v", l.Title, l.Counts)
-		}
+	if got := p.tabs(); got != "movie 0, series 0" || p.Counts["new"]+p.Counts["different"]+p.Counts["same"] != 0 {
+		t.Errorf("without a key: %s, %v", got, p.Counts)
 	}
 	if n := importReady(t, anna); n != 0 {
 		t.Fatalf("ready to import without a key: %d", n)
@@ -324,11 +338,7 @@ func TestWithoutATMDBKeyTheImportPageSaysHowManyTitlesWaitForIt(t *testing.T) {
 	if p.NoKey != 0 || p.Waiting != 0 {
 		t.Fatalf("with the key: noKey %d, waiting %d", p.NoKey, p.Waiting)
 	}
-	var tabs []string
-	for _, l := range p.Libraries {
-		tabs = append(tabs, l.Server.Name+"/"+l.Title+" "+strconv.Itoa(l.Counts["new"]))
-	}
-	if got := strings.Join(tabs, ", "); got != "Example Friend/Movies 1, Example Home/Family Movies 1, Example Home/Movies 6, Example Home/TV Shows 1" {
+	if got := p.tabs(); got != "movie 8, series 1" {
 		t.Fatalf("tabs after the key: %s", got)
 	}
 	// Another read finds nothing left: no new notice.
@@ -352,7 +362,7 @@ func TestImportComparesPlexWithTheLibrary(t *testing.T) {
 	env.sync(t)
 
 	p := openImport(t, anna, nil)
-	diff := openImport(t, anna, homeTab(t, p, "Movies", "different"))
+	diff := openImport(t, anna, tab("movie", "different"))
 	inc := importRow(t, diff, "Inception")
 	if inc.Mine == nil || inc.Mine.Status != "planning" || *inc.DefaultStatus != "watching" || inc.Conflict || inc.HeldBack {
 		t.Fatalf("Inception: %+v", inc)
@@ -361,16 +371,16 @@ func TestImportComparesPlexWithTheLibrary(t *testing.T) {
 	if arr.Mine.Status != "completed" || *arr.Mine.Rating != 6 || *arr.Plex.Rating != 8 || *arr.DefaultStatus != "completed" {
 		t.Fatalf("Arrival: a rating to change: %+v", arr)
 	}
-	if same := openImport(t, anna, homeTab(t, p, "Movies", "same")); len(same.Items) != 1 || same.Items[0].Title != "Interstellar" ||
+	if same := openImport(t, anna, tab("movie", "same")); len(same.Items) != 1 || same.Items[0].Title != "Interstellar" ||
 		*same.Items[0].DefaultStatus != "watching" {
 		t.Fatalf("same: %+v", same.Items)
 	}
-	spirited := importRow(t, openImport(t, anna, homeTab(t, p, "Family Movies", "different")), "Spirited Away")
+	spirited := importRow(t, openImport(t, anna, tab("movie", "different")), "Spirited Away")
 	if !spirited.Conflict || spirited.Mine.Status != "dropped" || *spirited.DefaultStatus != "completed" {
 		t.Fatalf("Spirited Away: both shown: %+v", spirited)
 	}
 	// Never backwards: Completed stays, the episode watched in Plex is ticked.
-	sev := importRow(t, openImport(t, anna, homeTab(t, p, "TV Shows", "different")), "Severance")
+	sev := importRow(t, openImport(t, anna, tab("series", "different")), "Severance")
 	if !sev.HeldBack || *sev.DefaultStatus != "completed" || sev.EpisodesToTick != 1 {
 		t.Fatalf("Severance: %+v", sev)
 	}
@@ -401,9 +411,9 @@ func TestImportComparesPlexWithTheLibrary(t *testing.T) {
 		}
 	}
 	p = openImport(t, anna, nil)
-	for _, l := range p.Libraries {
-		if l.Counts["different"] != 0 {
-			t.Errorf("%s still different: %v", l.Title, l.Counts)
+	for _, ty := range []string{"movie", "series"} {
+		if c := openImport(t, anna, tab(ty, "new")).Counts; c["different"] != 0 {
+			t.Errorf("%s still different: %v", ty, c)
 		}
 	}
 	expectDefaultTab(t, p)
@@ -418,7 +428,7 @@ func TestImportAddsTheTitlesPickedAsTheSwitchesSay(t *testing.T) {
 	env.sync(t)
 	p := openImport(t, anna, nil)
 	expectDefaultTab(t, p)
-	before := openImport(t, anna, homeTab(t, p, "Movies", "new")).Matching
+	before := openImport(t, anna, tab("movie", "new")).Matching
 
 	// The row's own status and rating tick; Plan to watch takes no rating.
 	r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{
@@ -438,7 +448,7 @@ func TestImportAddsTheTitlesPickedAsTheSwitchesSay(t *testing.T) {
 	if s, _, _ := env.entryOf(t, "anna@example.com", "movie", interstellarID); s != "planning" {
 		t.Errorf("Interstellar: %s", s)
 	}
-	if after := openImport(t, anna, homeTab(t, p, "Movies", "new")).Matching; after != before-2 {
+	if after := openImport(t, anna, tab("movie", "new")).Matching; after != before-2 {
 		t.Errorf("new after the import: %d, want %d", after, before-2)
 	}
 
@@ -504,12 +514,10 @@ func TestImportRefusals(t *testing.T) {
 		"titles": []map[string]any{{"id": pidOf(arrivalID)}}}), http.StatusNotFound, "media_server_account_not_found")
 	for _, q := range []struct{ q, field, code string }{
 		{"filter=other", "filter", "invalid"},
-		{"library=1", "library", "required"},
-		{"server=x&library=1", "server", "invalid"},
+		{"type=book", "type", "invalid"},
+		{"type=movie&category=anime&category=manga", "category", "invalid"},
 		{"limit=0", "limit", "invalid"},
 		{"limit=501", "limit", "invalid"},
-		// A library she doesn't read (none has this key).
-		{"server=" + strconv.FormatInt(*openImport(t, anna, nil).Server, 10) + "&library=nope", "library", "not_allowed"},
 		{"offset=-1", "offset", "invalid"},
 		{"ignored=maybe", "ignored", "invalid"},
 	} {
@@ -571,8 +579,12 @@ func TestLibrariesAreChosenBeforeAnythingIsRead(t *testing.T) {
 	}
 	env.sync(t)
 	p := openImport(t, anna, nil)
-	if len(p.Libraries) != 1 || p.Libraries[0].Title != "Movies" || p.Libraries[0].Server.Name != "Example Home" {
-		t.Fatalf("tabs: %+v", p.Libraries)
+	// Movies only: no tab of series, which no library read has.
+	if got := p.tabs(); got != "movie 6" {
+		t.Fatalf("tabs: %s", got)
+	}
+	if f := expectValidation(t, anna.do(t, http.MethodGet, importPath(t, anna)+"?type=series", nil)); f["type"] != "not_allowed" {
+		t.Fatalf("the series of no library read: %v", f)
 	}
 	for _, l := range myMedia(t, anna)[0].Servers[1].Libraries {
 		if l.Read != (l.Title == "Movies") {
@@ -627,17 +639,20 @@ func TestLibrariesAreChosenBeforeAnythingIsRead(t *testing.T) {
 func TestUnmatchedItemsCanBeIgnored(t *testing.T) {
 	env, anna, boris := firstConnection(t)
 	env.sync(t)
-	p := openImport(t, anna, nil)
-	q := homeTab(t, p, "Movies", "unmatched")
+	// Not matched: a tab of its own, of every type, with where the item is
+	// in Plex (its library and server).
+	q := url.Values{"filter": {"unmatched"}, "type": {"series"}} // the type is no matter
 	un := openImport(t, anna, q)
 	video := importRow(t, un, "Framepage Home Video")
-	if video.Category != "unmatched" || video.Reason == nil || *video.Reason != "no_ids" || video.TitleID != nil || video.Plex != nil || un.Ignored != 0 {
+	if video.State != "unmatched" || video.Reason == nil || *video.Reason != "no_ids" || video.TitleID != nil || video.Plex != nil || un.Ignored != 0 ||
+		video.Library == nil || video.Library.Title != "Movies" || video.Library.Server.Name != "Example Home" || un.Type != nil || un.Unmatched != 1 {
 		t.Fatalf("not matched: %+v", un)
 	}
 	ignore := "/api/me/media/items/" + strconv.FormatInt(video.ID, 10) + "/ignore"
 	expectStatus(t, anna.do(t, http.MethodPut, ignore, nil), http.StatusNoContent)
+	q = url.Values{"filter": {"unmatched"}}
 	after := openImport(t, anna, q)
-	if len(after.Items) != 0 || after.Ignored != 1 || homeTabCounts(t, after, "Movies")["unmatched"] != 0 {
+	if len(after.Items) != 0 || after.Ignored != 1 || after.Unmatched != 0 {
 		t.Fatalf("after Ignore: %+v", after)
 	}
 	q.Set("ignored", "true")
@@ -645,8 +660,7 @@ func TestUnmatchedItemsCanBeIgnored(t *testing.T) {
 		t.Fatalf("Show ignored: %+v", shown.Items)
 	}
 	// Boris reads the same library: his page still lists it.
-	bq := homeTab(t, openImport(t, boris, nil), "Movies", "unmatched")
-	if bp := openImport(t, boris, bq); len(bp.Items) != 1 || bp.Items[0].Ignored {
+	if bp := openImport(t, boris, url.Values{"filter": {"unmatched"}}); len(bp.Items) != 1 || bp.Items[0].Ignored {
 		t.Fatalf("Boris' page: %+v", bp.Items)
 	}
 	if u := unmatched(t, anna); len(u.Items) != 0 {
@@ -658,21 +672,10 @@ func TestUnmatchedItemsCanBeIgnored(t *testing.T) {
 		t.Fatalf("shown again: %+v", back)
 	}
 	// Only items not matched, of libraries she reads.
-	arrival := importRow(t, openImport(t, anna, homeTab(t, p, "Movies", "new")), "Arrival")
+	arrival := importRow(t, openImport(t, anna, tab("movie", "new")), "Arrival")
 	expectError(t, anna.do(t, http.MethodPut, "/api/me/media/items/"+strconv.FormatInt(arrival.ID, 10)+"/ignore", nil), http.StatusNotFound, "media_item_not_found")
 	expectError(t, anna.do(t, http.MethodPut, "/api/me/media/items/999999/ignore", nil), http.StatusNotFound, "media_item_not_found")
 	expectError(t, anna.do(t, http.MethodPut, "/api/me/media/items/x/ignore", nil), http.StatusNotFound, "media_item_not_found")
-}
-
-func homeTabCounts(t *testing.T, p importPageBody, title string) map[string]int {
-	t.Helper()
-	for _, l := range p.Libraries {
-		if l.Server.Name == "Example Home" && l.Title == title {
-			return l.Counts
-		}
-	}
-	t.Fatalf("no home library %s", title)
-	return nil
 }
 
 // The import page and its notice follow the user's library types: a type
@@ -685,16 +688,100 @@ func TestImportFollowsLibraryTypes(t *testing.T) {
 		t.Fatalf("series only: %d ready", n)
 	}
 	p := openImport(t, anna, nil)
-	if len(p.Libraries) != 1 || p.Libraries[0].Title != "TV Shows" {
-		t.Fatalf("tabs of series only: %+v", p.Libraries)
+	if got := p.tabs(); got != "series 1" || *p.Type != "series" || p.Unmatched != 0 {
+		t.Fatalf("tabs of series only: %s, not matched %d", got, p.Unmatched)
+	}
+	if f := expectValidation(t, anna.do(t, http.MethodGet, importPath(t, anna)+"?type=movie", nil)); f["type"] != "not_allowed" {
+		t.Fatalf("the movies tab with movies off: %v", f)
 	}
 	if f := expectValidation(t, anna.do(t, http.MethodPost, importPath(t, anna), map[string]any{"statuses": true, "ratings": true,
 		"titles": []map[string]any{{"id": pidOf(arrivalID)}}})); f["titles"] != "not_allowed" {
 		t.Fatalf("a movie with movies off: %v", f)
 	}
 	setLibraryTypes(t, anna, "movie", "series")
-	if p := openImport(t, anna, nil); len(p.Libraries) != 4 {
-		t.Fatalf("tabs with movies back: %+v", p.Libraries)
+	if p := openImport(t, anna, nil); p.tabs() != "movie 8, series 1" {
+		t.Fatalf("tabs with movies back: %s", p.tabs())
+	}
+}
+
+// A title in two libraries (here on two servers) is one row: what Plex
+// says of it is put together, the newest rating and the status furthest
+// on, and the import takes it once.
+func TestATitleInTwoLibrariesIsOneRow(t *testing.T) {
+	env, anna, _ := firstConnection(t)
+	// The friend's server has Arrival too (instead of Parasite).
+	if err := env.plex.Match(plexfake.Control{Server: plexfake.Other, Key: plexfake.KeyParasite, GUID: "plex://movie/5d776b83fb0d55001f56a04b",
+		GUIDs: []string{"tmdb://" + strconv.Itoa(arrivalID)}}); err != nil {
+		t.Fatal(err)
+	}
+	// Rated later on the friend's server: its rating is the newest one.
+	env.plexRate(t, plexfake.Other, "owner", plexfake.KeyParasite, f64(6), time.Date(2026, 3, 5, 20, 0, 0, 0, time.UTC))
+	env.sync(t)
+
+	p := openImport(t, anna, tab("movie", "new"))
+	var arrivals []importRowBody
+	for _, r := range p.Items {
+		if r.Title == "Arrival" {
+			arrivals = append(arrivals, r)
+		}
+	}
+	if len(arrivals) != 1 || p.Matching != 7 || p.Counts["new"] != 7 || p.tabs() != "movie 7, series 1" {
+		t.Fatalf("Arrival in two libraries: %d rows, %d new, %s", len(arrivals), p.Matching, p.tabs())
+	}
+	if a := arrivals[0]; a.Plex.Status != "completed" || a.Plex.Rating == nil || *a.Plex.Rating != 6 || a.Plex.Plays != 1 {
+		t.Fatalf("Arrival put together: %+v", a.Plex)
+	}
+	if r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{{"id": pidOf(arrivalID)}}}); r.Titles != 1 || r.Added != 1 || r.Ratings != 1 {
+		t.Fatalf("import: %+v", r)
+	}
+	if s, rating, _ := env.entryOf(t, "anna@example.com", "movie", arrivalID); s != "completed" || rating != 12 {
+		t.Fatalf("Arrival: %s %d", s, rating)
+	}
+	if same := openImport(t, anna, tab("movie", "same")); len(same.Items) != 1 || same.Items[0].Title != "Arrival" {
+		t.Fatalf("same: %+v", same.Items)
+	}
+}
+
+// The categories filter a type's rows: any of the categories asked; the
+// counts of the states follow the categories, those of the categories the
+// state.
+func TestImportFiltersByCategory(t *testing.T) {
+	env, anna, _ := firstConnection(t)
+	env.sync(t)
+	// Arrival is a documentary too (as an administrator could say).
+	if _, err := env.db.Exec(`INSERT INTO title_categories (title_id, category) SELECT id, 'documentary' FROM titles WHERE type = 'movie' AND tmdb_id = ?`, arrivalID); err != nil {
+		t.Fatal(err)
+	}
+	titles := func(p importPageBody) string {
+		var out []string
+		for _, r := range p.Items {
+			out = append(out, r.Title)
+		}
+		return strings.Join(out, ", ")
+	}
+	anime := openImport(t, anna, tab("movie", "new", "anime"))
+	if titles(anime) != "Spirited Away" || anime.Matching != 1 || strings.Join(anime.Categories, ",") != "anime" ||
+		anime.Counts["new"] != 1 || anime.Counts["same"] != 0 || anime.CategoryCounts["live_action"] != 7 || anime.CategoryCounts["documentary"] != 1 {
+		t.Fatalf("anime: %s, %+v", titles(anime), anime)
+	}
+	either := openImport(t, anna, tab("movie", "new", "anime", "documentary"))
+	if titles(either) != "Arrival, Spirited Away" || either.Counts["new"] != 2 {
+		t.Fatalf("anime or documentary: %s, %v", titles(either), either.Counts)
+	}
+	// A title of two categories is in both.
+	if r := importRow(t, either, "Arrival"); strings.Join(r.Categories, ",") != "live_action,documentary" {
+		t.Fatalf("Arrival: %v", r.Categories)
+	}
+	if live := openImport(t, anna, tab("movie", "new", "live_action")); live.Matching != 7 || importRow(t, live, "Arrival").Title != "Arrival" {
+		t.Fatalf("live action: %s", titles(live))
+	}
+	// The tabs count every category.
+	if got := either.tabs(); got != "movie 8, series 1" {
+		t.Fatalf("tabs: %s", got)
+	}
+	// The counts of the categories follow the state shown.
+	if same := openImport(t, anna, tab("movie", "same", "anime")); len(same.Items) != 0 || same.CategoryCounts["anime"] != 0 || same.CategoryCounts["live_action"] != 0 {
+		t.Fatalf("same: %+v", same)
 	}
 }
 
