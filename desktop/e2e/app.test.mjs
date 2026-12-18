@@ -7,8 +7,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, afterEach, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -18,7 +17,6 @@ const APP = process.env.APP_PATH
 const SERVER = new URL(process.env.FRAMEPAGE_URL ?? 'http://127.0.0.1:4080').origin
 const SHOTS = process.env.SCREENSHOTS ?? join(import.meta.dirname, 'screenshots')
 const DRIVER_PORT = 4444
-const PROFILE = join(tmpdir(), `framepage-e2e-profile-${process.pid}`)
 // An address that answers, but not as Framepage: tauri-driver itself.
 const NOT_FRAMEPAGE = `http://127.0.0.1:${DRIVER_PORT}`
 
@@ -39,10 +37,7 @@ async function startApp() {
     logLevel: 'warn',
     connectionRetryCount: 5,
     capabilities: {
-      // On Windows msedgedriver gives every session a new WebView2 profile
-      // unless it is named: one for the whole run, so the next start keeps
-      // the cookie, as for a person.
-      'tauri:options': process.platform === 'win32' ? { application: APP, args: [`--user-data-dir=${PROFILE}`] } : { application: APP },
+      'tauri:options': { application: APP },
       // WebDriver classic: tauri-driver doesn't speak WebDriver BiDi.
       'wdio:enforceWebDriverClassic': true,
     },
@@ -241,21 +236,16 @@ test('changing the server shows the one in use, and Cancel goes back to it', asy
   await (await home()).waitForDisplayed({ timeout: 30_000 })
 })
 
-test('the next start opens the server at once, still signed in', async (t) => {
-  // WebView2 (Chromium) writes cookies to disk every 30 seconds, and ending
-  // the session kills the app rather than closing it as a person does.
-  if (process.platform === 'win32') {
-    await sleep(31_000)
-    const list = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).filter((f) => /Cookies$|DevToolsActivePort$/.test(f)) : 'none')
-    t.diagnostic(`profile ${PROFILE}: ${JSON.stringify(list(PROFILE))}`)
-    const own = join(process.env.LOCALAPPDATA ?? '', 'io.github.selfhostery.framepage')
-    t.diagnostic(`app data ${own}: ${JSON.stringify(list(own))}`)
-    await app.closeWindow().catch((e) => t.diagnostic(`close window: ${e.message}`))
-    await sleep(3000)
-  }
+// msedgedriver gives every session a new, empty WebView2 profile, so on
+// Windows the next start can show only that the server opens at once (its
+// sign-in page); WebKitWebDriver keeps the app's own profile, with the cookie.
+const keepsProfile = process.platform !== 'win32'
+
+test(`the next start opens the server at once${keepsProfile ? ', still signed in' : ''}`, async () => {
   await stopApp()
   await startApp()
   await waitForServer()
-  await (await home()).waitForDisplayed({ timeout: 30_000 })
+  if (keepsProfile) await (await home()).waitForDisplayed({ timeout: 30_000 })
+  else await (await app.$('aria/E-mail')).waitForDisplayed({ timeout: 30_000 })
   await shot('05-next-start')
 })

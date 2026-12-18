@@ -31,11 +31,9 @@ pub fn from_env() -> Switches {
 }
 
 /// The switches: one `--disable-features` holding Tauri's list and the
-/// environment's (Chromium reads only the last one). A `--user-data-dir`
-/// among them names the data folder (WebView2 ignores it as a switch), unless
-/// the data folder is given on its own.
+/// environment's (Chromium reads only the last one).
 pub fn switches(args: Option<&str>, data_folder: Option<&str>) -> Switches {
-    let mut data_dir = data_folder
+    let data_dir = data_folder
         .filter(|d| !d.trim().is_empty())
         .map(PathBuf::from);
     let Some(from_env) = args.map(str::trim).filter(|s| !s.is_empty()) else {
@@ -50,18 +48,15 @@ pub fn switches(args: Option<&str>, data_folder: Option<&str>) -> Switches {
         .split_whitespace()
         .chain(from_env.split_whitespace())
     {
-        if let Some(list) = arg.strip_prefix("--disable-features=") {
-            for f in list.split(',').filter(|f| !f.is_empty()) {
-                if !features.contains(&f) {
-                    features.push(f);
+        match arg.strip_prefix("--disable-features=") {
+            Some(list) => {
+                for f in list.split(',').filter(|f| !f.is_empty()) {
+                    if !features.contains(&f) {
+                        features.push(f);
+                    }
                 }
             }
-        } else if let Some(dir) = arg.strip_prefix("--user-data-dir=") {
-            if data_dir.is_none() && !dir.is_empty() {
-                data_dir = Some(PathBuf::from(dir.trim_matches('"')));
-            }
-        } else {
-            others.push(arg);
+            None => others.push(arg),
         }
     }
     let mut joined = format!("--disable-features={}", features.join(","));
@@ -89,7 +84,7 @@ mod tests {
     fn the_environments_switches_are_added_to_tauris() {
         let s = switches(
             Some("--disable-features=IgnoreDuplicateNavs,Prewarm --remote-debugging-port=0 --enable-automation"),
-            None,
+            Some("C:\\tmp\\profile"),
         );
         assert_eq!(
             s.args.as_deref(),
@@ -98,26 +93,6 @@ mod tests {
                  --remote-debugging-port=0 --enable-automation"
             )
         );
-        assert_eq!(s.data_dir, None);
-    }
-
-    #[test]
-    fn the_data_folder_comes_from_its_variable_or_the_switch() {
-        let s = switches(
-            Some("--remote-debugging-port=0 --user-data-dir=C:\\tmp\\profile"),
-            None,
-        );
-        assert_eq!(
-            s.args.as_deref(),
-            Some("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=0")
-        );
         assert_eq!(s.data_dir, Some(PathBuf::from("C:\\tmp\\profile")));
-
-        let s = switches(Some("--user-data-dir=C:\\tmp\\a"), Some("C:\\tmp\\b"));
-        assert_eq!(s.data_dir, Some(PathBuf::from("C:\\tmp\\b")));
-        assert_eq!(
-            switches(None, Some("C:\\tmp\\b")).data_dir,
-            Some(PathBuf::from("C:\\tmp\\b"))
-        );
     }
 }
