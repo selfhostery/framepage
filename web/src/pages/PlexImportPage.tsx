@@ -28,6 +28,7 @@ import { effectOf, pickable, statusesOf, type Pick } from '../lib/plexImport'
 import { formatRating } from '../lib/rating'
 import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
+import { turnTypeOnKey, typeOffKey } from '../lib/unsupportedLibrary'
 import { useLocale } from '../lib/useLocale'
 import { cn } from '../lib/utils'
 
@@ -273,6 +274,9 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
   // The rows of another filter (the previous answer, kept while the next one comes) aren't shown: their kind differs.
   const rows = page?.filter === filter ? (list.data?.pages.flatMap((p) => p.items) ?? []) : []
   const libraries = page?.libraries ?? []
+  // What the account reads, as the Libraries dialog shows it on: a library of a type turned off too (it has no tab).
+  const read = account.servers.filter((s) => s.error === null).flatMap((s) => s.libraries.filter((l) => l.read))
+  const hiddenTypes = [...new Set(read.filter((l) => l.typeOff).map((l) => l.type))].sort()
   const current = page && page.server !== null && page.library !== null ? (libraries.find((l) => l.server.id === page.server && l.key === page.library) ?? null) : null
   const several = new Set(libraries.map((l) => l.server.id)).size > 1
   const libraryName = (l: ImportLibrary) => (several ? `${l.server.name} · ${l.title}` : l.title)
@@ -408,7 +412,7 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
         <div className="ml-auto flex flex-wrap gap-2">
           <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
             <Film aria-hidden="true" className="size-4" />
-            {t('plexImport.libraries', { n: libraries.length })}
+            {t('plexImport.libraries', { n: read.length })}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => sync.mutate()} disabled={readingAgain}>
             <RefreshCw aria-hidden="true" className={cn('size-4', readingAgain && 'motion-safe:animate-spin')} />
@@ -492,8 +496,21 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
       </p>
 
       {list.isError && !list.data && !gone && <FormError>{errorMessage(t, list.error)}</FormError>}
-      {page && libraries.length === 0 && (
+      {page && libraries.length === 0 && hiddenTypes.length === 0 && (
         <p className="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">{t('plexImport.empty.noLibraries')}</p>
+      )}
+      {page && libraries.length === 0 && hiddenTypes.length > 0 && (
+        <div className="flex flex-col gap-1 rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">
+          {hiddenTypes.map((type) => (
+            <p key={type}>
+              {t(typeOffKey(type))}.{' '}
+              <Link to="/settings/library" aria-label={t(turnTypeOnKey(type))} className="font-bold text-accent-text underline underline-offset-3">
+                {t('plexImport.choose.turnOn')}
+              </Link>
+            </p>
+          ))}
+          <p>{t('plexImport.empty.typeOff')}</p>
+        </div>
       )}
       {libraries.length > 0 && (
         <div className="flex flex-col">

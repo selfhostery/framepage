@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -17,6 +18,10 @@ import (
 // ErrLibraryNotAllowed: the library isn't one the account sees on the
 // server, or Framepage can't read it (music, photos).
 var ErrLibraryNotAllowed = errors.New("store: the library can't be chosen")
+
+// ErrLibraryTypeOff: the library holds a type of titles the user turned
+// off (movies, series) and isn't read already.
+var ErrLibraryTypeOff = errors.New("store: the library's type of titles is turned off")
 
 // MediaLibraryRef names a library of a server.
 type MediaLibraryRef struct {
@@ -81,8 +86,11 @@ func chosenLibraries(ctx context.Context, tx *sql.Tx, serverID, mediaServerAccou
 // state of its server again from the beginning, since its cursors went past
 // what was watched there). It answers whether something is to be read now.
 // ErrNotFound: not the user's account; ErrLibraryNotAllowed: a library the
-// account doesn't see on that server, or one Framepage can't read.
-func (s *Store) SetMediaLibraryChoices(ctx context.Context, accountID, mediaServerAccountID int64, libs []MediaLibraryRef, now time.Time) (bool, error) {
+// account doesn't see on that server, or one Framepage can't read;
+// ErrLibraryTypeOff: a library turned on whose type of titles isn't one of
+// the user's library types (types; nil: every type). A library read already
+// stays allowed when its type is turned off later: nothing is taken away.
+func (s *Store) SetMediaLibraryChoices(ctx context.Context, accountID, mediaServerAccountID int64, libs []MediaLibraryRef, types []string, now time.Time) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -125,28 +133,31 @@ func (s *Store) SetMediaLibraryChoices(ctx context.Context, accountID, mediaServ
 	if err := rows.Err(); err != nil {
 		return false, err
 	}
+	hadBy := map[int64]map[string]bool{}
+	for id := range servers {
+		if hadBy[id], err = chosenLibraries(ctx, tx, id, mediaServerAccountID); err != nil {
+			return false, err
+		}
+	}
 	want := map[MediaLibraryRef]bool{}
 	for _, ref := range libs {
 		a, ok := servers[ref.ServerID]
-		found := false
-		for _, l := range a.libs {
-			if l.Key == ref.Key && l.Supported() {
-				found = true
-			}
-		}
-		if !ok || !found {
+		i := slices.IndexFunc(a.libs, func(l MediaLibrary) bool { return l.Key == ref.Key && l.Supported() })
+		if !ok || i < 0 {
 			return false, ErrLibraryNotAllowed
+		}
+		if !hadBy[ref.ServerID][ref.Key] && a.libs[i].TypeOff(types) {
+			return false, ErrLibraryTypeOff
 		}
 		want[ref] = true
 	}
 	turnedOn := map[int64]bool{}
 	for id, a := range servers {
-		had, err := chosenLibraries(ctx, tx, id, mediaServerAccountID)
-		if err != nil {
-			return false, err
-		}
+		had := hadBy[id]
 		for k := range had {
-			if want[MediaLibraryRef{id, k}] {
+			// A server that didn't answer lists no libraries to choose from:
+			// its choice is kept as it was, not taken for turned off.
+			if want[MediaLibraryRef{id, k}] || a.err != "" {
 				continue
 			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM media_library_choices WHERE server_id = ? AND media_server_account_id = ? AND library_key = ?`,

@@ -344,6 +344,202 @@ test.describe('media servers', () => {
     await expect(s.getByRole('button', { name: /^(Check again|Checking…)$/ })).toHaveCount(0)
   })
 
+  /** A library of Example Home as GET /api/me/media gives it. */
+  const library = (key: string, title: string, type: string, read: boolean, typeOff = false) => ({
+    key,
+    title,
+    type,
+    read,
+    supported: type === 'movie' || type === 'show',
+    typeOff,
+    size: 3,
+    episodes: type === 'show' ? 7 : null,
+    items: read ? 3 : 0,
+    syncedAt: read ? NOW : null,
+  })
+  const homeServer = (libraries: object[]) => ({
+    id: 11,
+    kind: 'plex',
+    name: 'Example Home',
+    owned: true,
+    connection: { secure: true, type: 'remote' },
+    checkedAt: NOW,
+    syncedAt: NOW,
+    error: null,
+    libraries,
+  })
+
+  test('a library of a type turned off in Framepage is grey with a link that turns it on; once the type is on it can be chosen, and stays off', async ({ page }) => {
+    await freshAccount(page, 'plexProblems')
+    let seriesOff = true
+    const state = () => ({
+      accounts: [
+        {
+          id: 1,
+          kind: 'plex',
+          name: 'cabin',
+          phase: 'ready',
+          linkedAt: NOW,
+          checkedAt: NOW,
+          syncedAt: NOW,
+          firstRead: null,
+          error: null,
+          servers: [homeServer([library('1', 'Movies', 'movie', true), library('3', 'TV Shows', 'show', false, seriesOff), library('4', 'Music', 'artist', false)])],
+        },
+      ],
+      syncing: false,
+      unmatched: 0,
+    })
+    await page.route('**/api/me/media', (route) => route.fulfill({ json: state() }))
+    let chosen: unknown = null
+    await page.route('**/api/me/media/server-accounts/1/libraries', (route) => {
+      chosen = route.request().postDataJSON()
+      return route.fulfill({ json: state() })
+    })
+    await page.goto('/settings/media')
+    const s = section(page)
+    await expect(s.getByRole('listitem', { name: 'Example Home' }).getByText('Series are turned off in Framepage')).toBeVisible()
+
+    await s.getByRole('button', { name: 'Choose libraries' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Which libraries should Framepage read?' })
+    const tv = dialog.getByRole('switch', { name: 'Read TV Shows' })
+    await expect(tv).not.toBeChecked()
+    await expect(tv).toBeDisabled()
+    await expect(dialog.getByRole('listitem').filter({ hasText: 'TV Shows' })).toContainText('3 series · 7 episodes · Series are turned off in Framepage')
+    const turnOn = dialog.getByRole('link', { name: 'Turn on series' })
+    await expect(turnOn).toHaveText('Turn on')
+    await expect(turnOn).toHaveAttribute('href', '/settings/library')
+    await expect(dialog.getByRole('switch', { name: 'Read Movies' })).toBeChecked()
+    await turnOn.click()
+    await expect(page).toHaveURL(/\/settings\/library$/)
+    await expect(dialog).toHaveCount(0)
+
+    // Series turned on: TV Shows can be chosen, but stays off until it is.
+    seriesOff = false
+    await page.goto('/settings/media')
+    await expect(s.getByRole('listitem', { name: 'Example Home' }).getByText('Movies', { exact: true })).toBeVisible()
+    await expect(s.getByRole('listitem', { name: 'Example Home' }).getByText('Series are turned off in Framepage')).toHaveCount(0)
+    await s.getByRole('button', { name: 'Choose libraries' }).click()
+    await expect(tv).toBeEnabled()
+    await expect(tv).not.toBeChecked()
+    await expect(dialog.getByRole('link', { name: 'Turn on series' })).toHaveCount(0)
+    await tv.click()
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(chosen).toEqual({ libraries: [{ server: 11, key: '1' }, { server: 11, key: '3' }] })
+  })
+
+  test('the first choice counts only the libraries that can be read; a server that does not answer can be checked again, and what it reads shows at once', async ({ page }) => {
+    await freshAccount(page, 'plexProblems')
+    const garage = (answers: boolean) => ({
+      id: 12,
+      kind: 'plex',
+      name: 'Example Garage',
+      owned: false,
+      connection: answers ? { secure: true, type: 'remote' } : null,
+      checkedAt: NOW,
+      syncedAt: null,
+      error: answers ? null : 'unreachable',
+      libraries: answers ? [{ ...library('7', 'Films', 'movie', false), syncedAt: null, items: 0 }] : [],
+    })
+    const account = (answers: boolean) => ({
+      id: 1,
+      kind: 'plex',
+      name: 'cabin',
+      phase: 'choose',
+      linkedAt: NOW,
+      checkedAt: NOW,
+      syncedAt: null,
+      firstRead: null,
+      error: null,
+      servers: [homeServer([library('1', 'Movies', 'movie', false), library('3', 'TV Shows', 'show', false, true), library('4', 'Music', 'artist', false)]), garage(answers)],
+    })
+    let state = { accounts: [account(false)], syncing: false, unmatched: 0 }
+    await page.route('**/api/me/media', (route) => route.fulfill({ json: state }))
+    let asked = 0
+    await page.route('**/api/me/media/server-accounts/1/refresh', (route) => {
+      asked++
+      state = { ...state, syncing: true }
+      return route.fulfill({ status: 202, json: state })
+    })
+    await page.goto('/media/import/1')
+
+    // Only Movies can be read: TV Shows' type is off, Music isn't tracked.
+    const home = page.getByRole('list', { name: 'Plex libraries on Example Home' })
+    await expect(home.getByRole('switch', { name: 'Read Movies' })).toBeChecked()
+    await expect(home.getByRole('switch', { name: 'Read TV Shows' })).not.toBeChecked()
+    await expect(home.getByRole('switch', { name: 'Read TV Shows' })).toBeDisabled()
+    await expect(home.getByRole('link', { name: 'Turn on series' })).toBeVisible()
+    await expect(page.getByText('1 of 1 libraries')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Read 1 library' })).toBeEnabled()
+
+    // The server that doesn't answer says so, with Check again.
+    const garageProblem = page.getByRole('region', { name: 'Example Garage · shared with you' })
+    await expect(garageProblem.getByText('The server doesn’t answer')).toBeVisible()
+    await expect(page.getByText('Plex lists no libraries Framepage can read on your servers.')).toHaveCount(0)
+    await garageProblem.getByRole('button', { name: 'Check again' }).click()
+    await expect(garageProblem.getByRole('button', { name: 'Checking…' })).toBeDisabled()
+    expect(asked).toBe(1)
+
+    // The check ends: its library shows on the open page, on like the others of a first choice.
+    state = { accounts: [account(true)], syncing: false, unmatched: 0 }
+    const friend = page.getByRole('list', { name: 'Plex libraries on Example Garage' })
+    await expect(friend.getByRole('switch', { name: 'Read Example Garage · Films' })).toBeChecked({ timeout: 15_000 })
+    await expect(garageProblem).toHaveCount(0)
+    await expect(page.getByText('2 of 2 libraries')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Read 2 libraries' })).toBeEnabled()
+  })
+
+  test('a library read already when its type is turned off says so everywhere, and can still be turned off', async ({ page }) => {
+    await freshAccount(page, 'plexProblems')
+    // Movies turned off after Movies was read: it is still read, but has no tab.
+    const state = {
+      accounts: [
+        {
+          id: 1,
+          kind: 'plex',
+          name: 'cabin',
+          phase: 'ready',
+          linkedAt: NOW,
+          checkedAt: NOW,
+          syncedAt: NOW,
+          firstRead: null,
+          error: null,
+          servers: [homeServer([library('1', 'Movies', 'movie', true, true), library('3', 'TV Shows', 'show', false), library('4', 'Music', 'artist', false)])],
+        },
+      ],
+      syncing: false,
+      unmatched: 0,
+    }
+    await page.route('**/api/me/media', (route) => route.fulfill({ json: state }))
+    await page.route('**/api/me/media/server-accounts/1/import?**', (route) =>
+      route.fulfill({ json: { libraries: [], server: null, library: null, filter: 'new', matching: 0, ignored: 0, items: [], next: null } }),
+    )
+
+    // The import page: no "reads no library", but why there is nothing, with Turn on.
+    await page.goto('/media/import/1')
+    await expect(page.getByText('Movies are turned off in Framepage.')).toBeVisible()
+    await expect(page.getByText('Framepage still reads these libraries: turned on again, their titles are here.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Turn on movies' })).toHaveAttribute('href', '/settings/library')
+    await expect(page.getByText('Framepage reads no library of this account. Choose some under Libraries.')).toHaveCount(0)
+
+    // Libraries · 1, as the dialog shows it on: on, with the note, and it can be turned off.
+    await page.getByRole('button', { name: 'Libraries · 1' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Which libraries should Framepage read?' })
+    const movies = dialog.getByRole('switch', { name: 'Read Movies' })
+    await expect(movies).toBeChecked()
+    await expect(movies).toBeEnabled()
+    await expect(dialog.getByRole('listitem').filter({ hasText: 'Movies' })).toContainText('Movies are turned off in Framepage')
+    await expect(dialog.getByRole('link', { name: 'Turn on movies' })).toBeVisible()
+    await movies.click()
+    await expect(movies).not.toBeChecked()
+    await expect(movies).toBeEnabled()
+
+    // The server card says so too.
+    await page.goto('/settings/media')
+    await expect(section(page).getByRole('listitem', { name: 'Example Home' }).getByText('Movies are turned off in Framepage')).toBeVisible()
+  })
+
   test('the code step: checks every ten seconds, Code entered, the countdown by the code, a new code under a veil and Cancel', async ({ page }) => {
     await freshAccount(page, 'plexDialog')
     // The page's clock is the test's, and an hour behind the server's: the

@@ -24,6 +24,7 @@ type mediaLibraryBody struct {
 	Type      string `json:"type"`
 	Read      bool   `json:"read"`
 	Supported bool   `json:"supported"`
+	TypeOff   bool   `json:"typeOff"`
 	Size      int    `json:"size"`
 	Episodes  *int   `json:"episodes"`
 }

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -639,5 +640,110 @@ func TestImportFollowsLibraryTypes(t *testing.T) {
 	setLibraryTypes(t, anna, "movie", "series")
 	if p := openImport(t, anna, nil); len(p.Libraries) != 4 {
 		t.Fatalf("tabs with movies back: %+v", p.Libraries)
+	}
+}
+
+// homeLibrary is a library of Example Home as c's only account sees it.
+func homeLibrary(t *testing.T, c *client, title string) mediaLibraryBody {
+	t.Helper()
+	for _, sv := range myMedia(t, c)[0].Servers {
+		for _, l := range sv.Libraries {
+			if sv.Name == "Example Home" && l.Title == title {
+				return l
+			}
+		}
+	}
+	t.Fatalf("no library %s", title)
+	return mediaLibraryBody{}
+}
+
+// itemsOf counts what is stored of a library of Example Home.
+func (e *testEnv) itemsOf(t *testing.T, key string) int {
+	t.Helper()
+	var n int
+	if err := e.db.QueryRow(`SELECT COUNT(*) FROM media_server_items WHERE library_key = ? AND server_id =
+		(SELECT id FROM media_servers WHERE machine_id = ?)`, key, plexfake.HomeMachineID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestLibrariesOfATypeTurnedOffCantBeTurnedOn(t *testing.T) {
+	env := newTestEnv(t)
+	admin := env.setupAdmin(t)
+	withMovieKey(t, admin)
+	anna, _ := accountWithClient(t, env, admin, "anna@example.com", newPassword())
+	env.plex.SignInAs("owner")
+	id := connectPlexUnchosen(t, anna)
+	env.sync(t)
+	setLibraryTypes(t, anna, "movie")
+
+	// Series off: TV Shows says so and can't be turned on; music isn't a type of titles.
+	for title, off := range map[string]bool{"Movies": false, "TV Shows": true, "Music": false} {
+		if l := homeLibrary(t, anna, title); l.TypeOff != off {
+			t.Errorf("%s with series off: %+v", title, l)
+		}
+	}
+	if f := expectValidation(t, chooseLibraries(t, anna, id, "Example Home/Movies", "Example Home/TV Shows")); f["libraries"] != "type_off" {
+		t.Fatalf("TV Shows with series off: %v", f)
+	}
+	expectStatus(t, chooseLibraries(t, anna, id, "Example Home/Movies"), http.StatusOK)
+	env.sync(t)
+	if n := env.itemsOf(t, plexfake.LibTV); n != 0 || env.itemsOf(t, plexfake.LibMovies) == 0 {
+		t.Fatalf("TV Shows read with series off: %d", n)
+	}
+
+	// Series on: TV Shows can be turned on, but stays off until it is.
+	setLibraryTypes(t, anna, "movie", "series")
+	if l := homeLibrary(t, anna, "TV Shows"); l.TypeOff || l.Read {
+		t.Fatalf("TV Shows with series on: %+v", l)
+	}
+	expectStatus(t, chooseLibraries(t, anna, id, "Example Home/Movies", "Example Home/TV Shows"), http.StatusOK)
+	env.sync(t)
+
+	// Series off again: TV Shows read already stays on, with what was read of it.
+	setLibraryTypes(t, anna, "movie")
+	if l := homeLibrary(t, anna, "TV Shows"); !l.TypeOff || !l.Read {
+		t.Fatalf("TV Shows read, then series off: %+v", l)
+	}
+	if n := env.itemsOf(t, plexfake.LibTV); n == 0 {
+		t.Fatal("TV Shows' items went with series off")
+	}
+	expectStatus(t, chooseLibraries(t, anna, id, "Example Home/Movies", "Example Home/TV Shows"), http.StatusOK)
+	// Turned off by her, it can't come back while series are off.
+	expectStatus(t, chooseLibraries(t, anna, id, "Example Home/Movies"), http.StatusOK)
+	if f := expectValidation(t, chooseLibraries(t, anna, id, "Example Home/Movies", "Example Home/TV Shows")); f["libraries"] != "type_off" {
+		t.Fatalf("TV Shows turned on again with series off: %v", f)
+	}
+}
+
+func TestAChoiceSavedWhileAServerDoesntAnswerKeepsItsLibraries(t *testing.T) {
+	env, _, anna, _ := serverEnv(t)
+	id := myMedia(t, anna)[0].ID
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closedURL := closed.URL
+	closed.Close()
+	env.rewriteResources(t, func(list []map[string]any) []map[string]any {
+		for _, sv := range list {
+			if sv["clientIdentifier"] != plexfake.HomeMachineID {
+				continue
+			}
+			conns, _ := sv["connections"].([]any)
+			for _, c := range conns {
+				c.(map[string]any)["uri"] = closedURL
+			}
+		}
+		return list
+	})
+	env.sync(t) // Example Home doesn't answer: none of its libraries is listed
+
+	// Saved with only what is listed: Example Home's libraries aren't taken for turned off.
+	expectStatus(t, chooseLibraries(t, anna, id, "Example Friend/Movies"), http.StatusOK)
+	env.setPlexHook(nil)
+	env.sync(t)
+	for _, title := range []string{"Movies", "Family Movies", "TV Shows"} {
+		if l := homeLibrary(t, anna, title); !l.Read {
+			t.Errorf("%s once Example Home answers again: %+v", title, l)
+		}
 	}
 }

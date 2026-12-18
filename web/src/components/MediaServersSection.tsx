@@ -1,12 +1,11 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { CircleSlash, Download, Info, Link2, RefreshCw, Server, Sparkles, TriangleAlert } from 'lucide-react'
+import { CircleSlash, Download, Info, Link2, RefreshCw, Server, Sparkles } from 'lucide-react'
 import {
   useBell,
   useDisconnectMediaServerAccount,
   useMedia,
-  useRefreshMediaServerAccount,
   useSyncMedia,
   type MediaServerAccount,
   type MediaServer,
@@ -21,16 +20,10 @@ import { SOFT_TINT } from '../lib/buttonTint'
 import { FormError } from './ui/FormError'
 import { PlexConnect } from './PlexConnect'
 import { LibrariesDialog } from './PlexLibraries'
-import { unsupportedKey } from '../lib/unsupportedLibrary'
+import { unsupportedKey, typeOffKey } from '../lib/unsupportedLibrary'
 import { PlexReadProgress } from './PlexReadProgress'
-
-// Spelled out so TypeScript checks that every key exists.
-const SERVER_PROBLEMS = {
-  unreachable: { title: 'media.problem.unreachable', text: 'media.problem.unreachableText' },
-  address_not_allowed: { title: 'media.problem.address_not_allowed', text: 'media.problem.address_not_allowedText' },
-  wrong_server: { title: 'media.problem.wrong_server', text: 'media.problem.wrong_serverText' },
-  token_refused: { title: 'media.problem.token_refused', text: 'media.problem.token_refusedText' },
-} as const satisfies Record<NonNullable<MediaServer['error']>, { title: string; text: string }>
+import { Problem } from './MediaServerProblem'
+import { SERVER_PROBLEMS, useCheckAgain } from '../lib/serverProblems'
 
 const CONNECTION_TYPES = {
   local: 'media.connection.local',
@@ -169,7 +162,6 @@ function AccountBlock({
   const { t } = useTranslation()
   const locale = useLocale()
   const toast = useToast()
-  const refresh = useRefreshMediaServerAccount()
   const sync = useSyncMedia()
   const [choosing, setChoosing] = useState(false)
   const busy = syncing || sync.isPending
@@ -181,15 +173,7 @@ function AccountBlock({
   // The first read: its progress instead of the servers until it is done.
   const firstRead = account.error === null ? account.firstRead : null
 
-  // "Check again" only starts the check: the background sync does it, and
-  // the button says so until that sync ended.
-  const [checkAsked, setCheckAsked] = useState(false)
-  if (checkAsked && !busy && !refresh.isPending) setCheckAsked(false)
-  const checking = refresh.isPending || (checkAsked && busy)
-  const checkAgain = () => {
-    setCheckAsked(true)
-    refresh.mutate(account.id)
-  }
+  const { checking, check: checkAgain, error: checkError } = useCheckAgain(account.id, busy)
 
   return (
     <div className="flex flex-col gap-4">
@@ -239,8 +223,8 @@ function AccountBlock({
       </div>
 
       <FormError>
-        {refresh.error
-          ? errorMessage(t, refresh.error)
+        {checkError
+          ? errorMessage(t, checkError)
           : sync.error
             ? errorMessage(t, sync.error)
             : disconnect.error
@@ -350,6 +334,8 @@ function ServerCard({ server, format }: { server: MediaServer; format: Intl.Date
               <span className={l.read ? 'font-bold' : 'text-muted'}>{l.title}</span>
               {!l.supported ? (
                 <span className={chip}>{t(unsupportedKey(l.type))}</span>
+              ) : l.typeOff ? (
+                <span className={chip}>{t(typeOffKey(l.type))}</span>
               ) : !l.read ? (
                 <span className={chip}>{t('media.library.off')}</span>
               ) : (
@@ -365,18 +351,5 @@ function ServerCard({ server, format }: { server: MediaServer; format: Intl.Date
       )}
       {problem && <Problem title={t(problem.title)} text={t(problem.text)} />}
     </li>
-  )
-}
-
-function Problem({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
-  return (
-    <div className="flex gap-3 rounded-xl border border-danger/45 bg-danger/7 px-3.5 py-3">
-      <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-danger" />
-      <div className="flex flex-col gap-1">
-        <p className="font-bold">{title}</p>
-        <p className="text-sm">{text}</p>
-        {children && <div className="mt-1.5">{children}</div>}
-      </div>
-    </div>
   )
 }

@@ -28,7 +28,9 @@ const (
 // key}]} → {accounts, syncing, unmatched}: the libraries of the account
 // Framepage reads, all of them (the others are off at once). The first
 // choice starts the account's first read; a library turned on later is read
-// the same way; both in the background.
+// the same way; both in the background. A library of a type of titles the
+// user turned off can't be turned on (422 type_off); one read already may
+// stay on.
 func (s *server) handleChooseMediaLibraries(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentAccount(r)
 	id, ok := mediaServerAccountID(w, r)
@@ -56,9 +58,13 @@ func (s *server) handleChooseMediaLibraries(w http.ResponseWriter, r *http.Reque
 		}
 		libs = append(libs, store.MediaLibraryRef{ServerID: l.Server, Key: l.Key})
 	}
-	err := s.media.ChooseLibraries(r.Context(), u.ID, id, libs)
+	err := s.media.ChooseLibraries(r.Context(), u.ID, id, libs, u.LibraryTypes)
 	if errors.Is(err, media.ErrLibraryNotAllowed) {
 		writeValidation(w, problems{"libraries": problemNotAllowed})
+		return
+	}
+	if errors.Is(err, media.ErrLibraryTypeOff) {
+		writeValidation(w, problems{"libraries": problemTypeOff})
 		return
 	}
 	if err != nil {
