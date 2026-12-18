@@ -1,0 +1,202 @@
+/* The tokens of DESIGN.md, as web/src/index.css has them: light by default,
+   dark when the system is dark. */
+:root {
+  --bg: #f3f6fa;
+  --surface: #ffffff;
+  --raised: #eef2f8;
+  --line: #dbe2ec;
+  --text: #0b1b30;
+  --muted: #546378;
+  --primary: #071a33;
+  --primary-fg: #ffffff;
+  --accent-text: #8a5800;
+  --danger: #c23b4e;
+  --focus: #071a33;
+  --focus-halo: #ffffff;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #06111f;
+    --surface: #0c1d33;
+    --raised: #12284a;
+    --line: #1c3150;
+    --text: #e8eef6;
+    --muted: #8fa0b6;
+    --primary: #ffb91f;
+    --primary-fg: #071a33;
+    --accent-text: #ffb91f;
+    --danger: #ff8a98;
+    --focus: #ffb91f;
+    --focus-halo: #071a33;
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Noto Sans Variable', 'Noto Sans', system-ui, sans-serif;
+  font-size: clamp(15px, 0.94rem + 0.11vw, 16px);
+  line-height: 1.5;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 32px clamp(16px, 4vw, 32px);
+}
+
+main {
+  width: 100%;
+  max-width: 440px;
+}
+
+.logo {
+  width: 56px;
+  height: 56px;
+  display: block;
+  margin-bottom: 24px;
+}
+
+h1 {
+  font-size: clamp(22px, 1.2rem + 0.65vw, 28px);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin: 0 0 8px;
+  text-wrap: balance;
+}
+
+.lead {
+  color: var(--muted);
+  margin: 0 0 24px;
+}
+
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+input::placeholder {
+  color: var(--muted);
+}
+
+input:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px var(--focus-halo), 0 0 0 4px var(--focus);
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.note,
+.error {
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+
+.note {
+  color: var(--accent-text);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.error:empty {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+button {
+  height: 44px;
+  padding: 0 20px;
+  font: inherit;
+  font-weight: 600;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    filter 150ms ease-out,
+    background-color 150ms ease-out;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+button.primary {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
+button.primary:hover {
+  filter: brightness(1.1);
+}
+
+button.primary:active {
+  filter: brightness(0.92);
+}
+
+button.secondary {
+  background: var(--raised);
+  color: var(--text);
+}
+
+button.secondary:hover {
+  background: color-mix(in srgb, var(--text) 12%, var(--raised));
+}
+
+button.secondary:active {
+  background: color-mix(in srgb, var(--text) 22%, var(--raised));
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+  filter: none;
+}
+
+.later {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 32px 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}

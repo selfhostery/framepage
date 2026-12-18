@@ -1,0 +1,16 @@
+{
+  "name": "framepage-desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "ui": "node scripts/build-ui.mjs",
+    "tauri": "tauri",
+    "test:e2e": "node --test --test-concurrency=1 e2e/"
+  },
+  "devDependencies": {
+    "@fontsource-variable/noto-sans": "5.3.0",
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/cli": "2.13.0",
+    "webdriverio": "10.2.0"
+  }
+}

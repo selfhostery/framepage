@@ -1,0 +1,6 @@
+{
+  "identifier": "address-screen",
+  "description": "The app's own address screen, a local page: it reads, checks and saves the server's address. No remote URL is listed, so the server's pages get no IPC at all.",
+  "windows": ["main"],
+  "permissions": ["allow-screen-state", "allow-connect", "allow-back-to-server"]
+}
