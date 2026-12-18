@@ -74,9 +74,18 @@ fn main() {
             let file = settings::file(app.path().app_config_dir()?);
             let settings = RwLock::new(Settings::load(&file));
             app.manage(AppState { file, settings });
-            trace("create_main");
-            window::create_main(app.handle())?;
-            trace("created");
+            // The window is built once the event loop runs: on Windows,
+            // building it inside setup waits for WebView2, which needs that
+            // loop, and the app never shows a window.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                trace("create_main");
+                if let Err(err) = window::create_main(&handle) {
+                    eprintln!("Framepage: can't open the window: {err}");
+                    handle.exit(1);
+                }
+                trace("created");
+            });
             Ok(())
         })
         .on_menu_event(|app, event| window::on_menu(app, event.id().as_ref()))
