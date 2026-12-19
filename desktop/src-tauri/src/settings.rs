@@ -1,4 +1,5 @@
-//! The app's settings on this computer: for now only the server's address.
+//! The app's settings on this computer: the server's address, and the last
+//! version whose update the user was told about.
 //! A JSON file in the app's config folder (on Windows
 //! `%APPDATA%\io.github.selfhostery.framepage\settings.json`).
 
@@ -15,6 +16,10 @@ pub struct Settings {
     /// The server's origin, `https://host:port/`; none until the first connect.
     #[serde(default)]
     pub server: Option<Url>,
+    /// The version of the last update a notification told about: each new
+    /// version is told once, not on every start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_told: Option<String>,
 }
 
 impl Settings {
@@ -54,9 +59,14 @@ mod tests {
 
         let settings = Settings {
             server: Some(Url::parse("http://framepage.local:4080/").unwrap()),
+            update_told: Some("0.4.0".to_owned()),
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);
+
+        // A file of an older version of the app, without update_told.
+        fs::write(&path, br#"{"server": "https://framepage.example.com/"}"#).unwrap();
+        assert_eq!(Settings::load(&path).update_told, None);
 
         fs::write(&path, b"not json").unwrap();
         assert_eq!(Settings::load(&path), Settings::default());

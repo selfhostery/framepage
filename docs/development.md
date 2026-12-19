@@ -270,7 +270,7 @@ The image carries the OCI labels (`source` ties the package to the repository; t
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-It starts two workflows: **Android: release APK** builds the signed APK and attaches it to the tag's GitHub release ([android.md](android.md#releases)), and **Image** publishes the image as `X.Y.Z`, `X.Y`, `X` and `latest` (above). Both report the version `X.Y.Z`.
+It starts three workflows: **Android: release APK** builds the signed APK and attaches it to the tag's GitHub release ([android.md](android.md#releases)), **Desktop release** builds the Windows installers and attaches them with the updater's `latest.json` ([desktop.md](desktop.md#releases-and-updates); its major and minor parts at most 255, the MSI installer's limit), and **Image** publishes the image as `X.Y.Z`, `X.Y`, `X` and `latest` (above). All report the version `X.Y.Z`.
 
 ## API
 

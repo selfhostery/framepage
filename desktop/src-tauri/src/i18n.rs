@@ -184,6 +184,65 @@ impl Lang {
         }
     }
 
+    /// The menu item that installs an update: "Update to 1.2.3".
+    pub fn update_to(self, version: &str) -> String {
+        match self {
+            Lang::En => format!("Update to {version}"),
+            Lang::Ru => format!("Обновить до {version}"),
+            Lang::De => format!("Auf {version} aktualisieren"),
+        }
+    }
+
+    /// The same item while the update is downloaded and installed.
+    pub fn updating(self, version: &str) -> String {
+        match self {
+            Lang::En => format!("Updating to {version}…"),
+            Lang::Ru => format!("Обновление до {version}…"),
+            Lang::De => format!("Aktualisierung auf {version}…"),
+        }
+    }
+
+    /// The notification of a new version: its title and text.
+    pub fn update_available(self, version: &str) -> (String, String) {
+        let item = self.update_to(version);
+        match self {
+            Lang::En => (
+                format!("Framepage {version} is available"),
+                format!(
+                    "To install it, choose “{item}” in the menu of the window or of the tray icon."
+                ),
+            ),
+            Lang::Ru => (
+                format!("Доступен Framepage {version}"),
+                format!("Чтобы установить, выберите «{item}» в меню окна или значка в трее."),
+            ),
+            Lang::De => (
+                format!("Framepage {version} ist verfügbar"),
+                format!(
+                    "Zum Installieren „{item}“ im Menü des Fensters oder des Tray-Symbols wählen."
+                ),
+            ),
+        }
+    }
+
+    /// The notification of an update that failed: its title and text.
+    pub fn update_failed(self) -> (&'static str, &'static str) {
+        match self {
+            Lang::En => (
+                "Framepage couldn’t update",
+                "Nothing was changed. Try again later from the menu.",
+            ),
+            Lang::Ru => (
+                "Не удалось обновить Framepage",
+                "Ничего не изменилось. Попробуйте позже ещё раз из меню.",
+            ),
+            Lang::De => (
+                "Framepage konnte nicht aktualisiert werden",
+                "Es wurde nichts geändert. Versuchen Sie es später über das Menü erneut.",
+            ),
+        }
+    }
+
     fn plural(self, n: u64) -> Plural {
         match self {
             Lang::Ru => plural_ru(n),
@@ -260,5 +319,22 @@ mod tests {
         assert_eq!(Lang::En.import_ready(Some("owner")), "Plex is read: owner");
         assert_eq!(Lang::De.import_ready(None), "Plex ist eingelesen");
         assert_eq!(Lang::Ru.server_down(None).0, "Сервер недоступен");
+    }
+
+    #[test]
+    fn update_texts() {
+        assert_eq!(Lang::En.update_to("1.2.3"), "Update to 1.2.3");
+        assert_eq!(Lang::Ru.update_to("1.2.3"), "Обновить до 1.2.3");
+        assert_eq!(Lang::De.update_to("1.2.3"), "Auf 1.2.3 aktualisieren");
+        assert_eq!(Lang::Ru.updating("1.2.3"), "Обновление до 1.2.3…");
+        let (title, body) = Lang::En.update_available("1.2.3");
+        assert_eq!(title, "Framepage 1.2.3 is available");
+        assert!(body.contains("“Update to 1.2.3”"));
+        // The notification names the menu item as the menu shows it.
+        for lang in [Lang::En, Lang::Ru, Lang::De] {
+            let (_, body) = lang.update_available("0.4.0");
+            assert!(body.contains(&lang.update_to("0.4.0")), "{lang:?}");
+            assert!(!lang.update_failed().0.is_empty());
+        }
     }
 }

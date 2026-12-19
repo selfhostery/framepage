@@ -9,6 +9,7 @@ use url::Url;
 
 use crate::i18n::Lang;
 use crate::navigation::{self, Decision};
+use crate::update;
 use crate::watch::Watch;
 use crate::{tray, AppState};
 
@@ -21,6 +22,7 @@ pub mod menu_id {
     pub const QUIT: &str = "quit";
     pub const OPEN: &str = "open";
     pub const AUTOSTART: &str = "autostart";
+    pub const UPDATE: &str = "update";
 }
 
 /// Opens the main window on the server, or on the address screen without one.
@@ -147,7 +149,8 @@ fn follow<R: Runtime>(app: &AppHandle<R>, url: &Url, new_window: bool) -> bool {
     }
 }
 
-/// The window's menu: Framepage → Change server…, Reload, Start with Windows, Quit.
+/// The window's menu: Framepage → Change server…, Reload, Start with Windows,
+/// Quit (and Update to X.Y.Z once an update is found, update.rs).
 fn menu<R: Runtime>(app: &AppHandle<R>, lang: Lang) -> tauri::Result<Menu<R>> {
     let t = lang.texts();
     let change = MenuItem::with_id(
@@ -167,6 +170,7 @@ fn menu<R: Runtime>(app: &AppHandle<R>, lang: Lang) -> tauri::Result<Menu<R>> {
         true,
         &[&change, &reload, &separator, &autostart, &quit],
     )?;
+    update::add_place(app, update::Place::Submenu(framepage.clone()));
     Menu::with_items(app, &[&framepage])
 }
 
@@ -176,6 +180,7 @@ pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
         menu_id::QUIT => app.exit(0),
         menu_id::OPEN => show_main(app),
         menu_id::AUTOSTART => tray::toggle_autostart(app),
+        menu_id::UPDATE => update::install(app, Lang::system()),
         _ => {}
     }
     let Some(window) = app.get_webview_window(MAIN) else {
