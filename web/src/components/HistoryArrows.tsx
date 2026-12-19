@@ -41,19 +41,22 @@ function useHistoryEdges() {
 /**
  * Back and forward in the top bar, left of the search: only in the desktop
  * app, whose window has no browser's buttons (Alt+← and Alt+→ work there as
- * in a browser). An arrow with nowhere to go is dimmed and does nothing.
+ * in a browser), and only from the tablet width up (a phone-sized window
+ * keeps its room for the search). An arrow with nowhere to go is dimmed and
+ * does nothing; it stays focusable (aria-disabled, not disabled), so the
+ * keyboard focus stays on it when the history's end is reached.
  */
 export function HistoryArrows() {
   const { t } = useTranslation()
   const { back, forward } = useHistoryEdges()
   const button =
-    'grid size-11 shrink-0 place-items-center rounded-full cursor-pointer hover:bg-text/10 active:bg-text/20 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent'
+    'grid size-11 shrink-0 place-items-center rounded-full cursor-pointer hover:bg-text/10 active:bg-text/20 aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent'
   return (
     <div className="flex items-center">
-      <button type="button" aria-label={t('nav.back')} title={t('nav.back')} disabled={!back} onClick={() => window.history.back()} className={button}>
+      <button type="button" aria-label={t('nav.back')} title={t('nav.back')} aria-disabled={!back} onClick={() => back && window.history.back()} className={button}>
         <ArrowLeft aria-hidden="true" strokeWidth={1.75} className="size-5" />
       </button>
-      <button type="button" aria-label={t('nav.forward')} title={t('nav.forward')} disabled={!forward} onClick={() => window.history.forward()} className={button}>
+      <button type="button" aria-label={t('nav.forward')} title={t('nav.forward')} aria-disabled={!forward} onClick={() => forward && window.history.forward()} className={button}>
         <ArrowRight aria-hidden="true" strokeWidth={1.75} className="size-5" />
       </button>
     </div>

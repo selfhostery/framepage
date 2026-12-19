@@ -35,9 +35,9 @@ export function AppShell({ account }: { account: Account }) {
               <div className="min-[600px]:hidden">
                 <Brand narrowIcon />
               </div>
-              {/* Back and forward, only in the desktop app's window; in a browser, its own buttons. */}
+              {/* Back and forward, only in the desktop app's window (from the tablet width up); in a browser, its own buttons. */}
               {inDesktopApp() ? (
-                <div className="flex justify-end">
+                <div className="hidden justify-end min-[600px]:flex">
                   <HistoryArrows />
                 </div>
               ) : (

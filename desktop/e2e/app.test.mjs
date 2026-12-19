@@ -307,15 +307,16 @@ test('back and forward in the web app’s top bar', async () => {
   const movies = await app.$$('a[href="/movies"]').find((link) => link.isDisplayed())
   await movies.click()
   await waitForPath('/movies')
-  assert.equal(await back.isEnabled(), true)
-  assert.equal(await forward.isEnabled(), false)
+  const dimmed = async (arrow) => (await arrow.getAttribute('aria-disabled')) === 'true'
+  assert.equal(await dimmed(back), false)
+  assert.equal(await dimmed(forward), true)
   await back.click()
   await waitForPath('/')
-  await app.waitUntil(() => forward.isEnabled(), { timeout: 5000, timeoutMsg: 'Forward stayed dimmed' })
+  await app.waitUntil(async () => !(await dimmed(forward)), { timeout: 5000, timeoutMsg: 'Forward stayed dimmed' })
   await shot('06-history-arrows')
   await forward.click()
   await waitForPath('/movies')
-  assert.equal(await forward.isEnabled(), false)
+  assert.equal(await dimmed(forward), true)
 })
 
 // Windows: what the tests do outside WebDriver (windows.ps1).

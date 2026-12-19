@@ -40,7 +40,7 @@ for (const api of ['Navigation API', 'React Router index'] as const) {
     expect(Math.abs(b!.y + b!.height / 2 - (search!.y + search!.height / 2))).toBeLessThan(4)
     if (api === 'Navigation API') await page.screenshot({ path: 'test-results/desktop-arrows.png' })
 
-    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Movies', exact: true }).click()
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies', exact: true }).click()
     await expect(page).toHaveURL(/\/movies$/)
     await expect(back).toBeEnabled()
     await expect(forward).toBeDisabled()
@@ -65,13 +65,35 @@ for (const api of ['Navigation API', 'React Router index'] as const) {
   })
 }
 
-test('in the desktop app on a phone-sized window the arrows sit between the logo and the search', async ({ context }) => {
+test('in the desktop app on a phone-sized window the search keeps its room: no arrows', async ({ context }) => {
   const page = await context.newPage()
   await page.setViewportSize({ width: 390, height: 800 })
   await page.addInitScript(() => Object.defineProperty(window, 'isTauri', { value: true }))
   await page.goto('/')
-  await expect(arrow(page, 'Back')).toBeVisible()
-  await expect(arrow(page, 'Forward')).toBeVisible()
+  await expect(page.getByRole('banner')).toBeVisible()
+  await expect(arrow(page, 'Back')).toBeHidden()
+  await expect(arrow(page, 'Forward')).toBeHidden()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.close()
+})
+
+test('in the desktop app the keyboard focus stays on an arrow that reaches the end of the history', async ({ context }) => {
+  const page = await context.newPage()
+  await page.addInitScript(() => Object.defineProperty(window, 'isTauri', { value: true }))
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('group', { name: 'Library' }).getByRole('link', { name: 'Movies', exact: true }).click()
+  await expect(page).toHaveURL(/\/movies$/)
+  const back = arrow(page, 'Back')
+  await back.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/$/)
+  // Dimmed, announced as unavailable, and still focused.
+  await expect(back).toHaveAttribute('aria-disabled', 'true')
+  await expect(back).toBeFocused()
+  // Pressed again, it does nothing.
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  await expect(page).toHaveURL(/\/$/)
+  await expect(back).toBeFocused()
   await page.close()
 })
