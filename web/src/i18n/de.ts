@@ -21,6 +21,8 @@ export const de: Record<MessageKey, string> = {
   'nav.search': 'Suche',
   'nav.menu': 'Menü',
   'nav.menuClose': 'Menü schließen',
+  'nav.back': 'Zurück',
+  'nav.forward': 'Vorwärts',
 
   'home.title': 'Start',
   'home.continueWatching': 'Weiterschauen',

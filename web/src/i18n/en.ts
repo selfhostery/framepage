@@ -18,6 +18,8 @@ export const en = {
   'nav.search': 'Search',
   'nav.menu': 'Menu',
   'nav.menuClose': 'Close menu',
+  'nav.back': 'Back',
+  'nav.forward': 'Forward',
 
   'home.title': 'Home',
   'home.continueWatching': 'Continue watching',
