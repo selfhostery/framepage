@@ -411,7 +411,7 @@ test('something new in the bell: the count on the tray icon and a notification',
   const from = desktop?.notifications().length
   // A read of the bell with nothing in it first: the first read after a
   // sign-in only counts (on Windows the app has just signed in again).
-  await app.refresh()
+  await app.url(`${SERVER}/`)
   await (await home()).waitForDisplayed({ timeout: 30_000 })
   await sleep(2000)
   plexAccount = await server.connectPlex()
