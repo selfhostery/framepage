@@ -117,4 +117,99 @@ class NavigationTest : AppTestBase() {
         compose.runOnUiThread { dispatcher!!.onBackPressed() }
         waitForDescription("Past Lives", substring = true)
     }
+
+    private fun openDuneFromHome() {
+        fake.movies += FakeFramepage.Movie("m7", "Dune", 2021, "watching", addedOrder = 7, activity = 5)
+        launchSignedIn(fake.addAccount("anna@example.com"))
+        waitForText("Continue watching")
+        waitForDescription("Dune, 2021")
+        compose.onNodeWithContentDescription("Dune, 2021").performClick()
+        waitForText("Mine")
+    }
+
+    @Test
+    fun homeTabOverAMovieOpenedFromHomeShowsHome() {
+        openDuneFromHome()
+        tab("Home").performClick()
+        waitForText("Continue watching")
+        assertFalse(exists("Mine"))
+    }
+
+    @Test
+    fun homeTabAfterMovingToSearchFromAMovieShowsHomeNotTheMovie() {
+        openDuneFromHome()
+        tab("Search").performClick()
+        waitForText("The best match first, then a section per type", substring = true)
+        tab("Home").performClick()
+        waitForText("Continue watching")
+        assertFalse(exists("Mine"))
+    }
+
+    @Test
+    fun libraryTabOverAMovieShowsTheListAndOtherTabsSwitchFromIt() {
+        signedIn()
+        compose.onNodeWithContentDescription("Arrival", substring = true).performClick()
+        waitForText("Mine")
+        tab("Library").performClick()
+        waitForDescription("Past Lives", substring = true)
+        assertFalse(exists("Mine"))
+        // Open a movie again, go to Search, then back to Library: the list, not the movie.
+        compose.onNodeWithContentDescription("Arrival", substring = true).performClick()
+        waitForText("Mine")
+        tab("Search").performClick()
+        waitForText("The best match first, then a section per type", substring = true)
+        tab("Library").performClick()
+        waitForDescription("Past Lives", substring = true)
+        assertFalse(exists("Mine"))
+    }
+
+    @Test
+    fun searchTabOverAMovieShowsSearch() {
+        signedIn()
+        compose.onNodeWithContentDescription("Arrival", substring = true).performClick()
+        waitForText("Mine")
+        tab("Search").performClick()
+        waitForText("The best match first, then a section per type", substring = true)
+        assertFalse(exists("Mine"))
+        compose.onNodeWithContentDescription("Arrival", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theTabOfTheCurrentScreenChangesNothing() {
+        signedIn()
+        tab("Library").performClick()
+        waitForDescription("Arrival", substring = true)
+        tab("Home").performClick()
+        waitForText("Continue watching")
+        tab("Home").performClick()
+        waitForText("Continue watching")
+    }
+
+    @Test
+    fun theSystemBackStillGoesByTheHistory() {
+        val anna = fake.addAccount("anna@example.com")
+        fake.movies += FakeFramepage.sampleMovies()
+        var dispatcher: OnBackPressedDispatcher? = null
+        runBlocking {
+            app.container.session.load()
+            app.container.session.setServer(fake.url)
+            val me = io.github.selfhostery.framepage.data.api.Account(
+                anna.id, anna.email, anna.name, anna.role, anna.libraryTypes, anna.libraryTypesChosen,
+            )
+            app.container.session.signedIn(fake.url, fake.sessionFor(anna), me, anna.email)
+        }
+        compose.setContent {
+            dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            FramepageApp(app.container)
+        }
+        tab("Library").performClick()
+        waitForDescription("Arrival", substring = true)
+        compose.onNodeWithContentDescription("Arrival", substring = true).performClick()
+        waitForText("Mine")
+        // From the movie to Search by its tab, and the system back leads to Home (the tab's root), then the app closes.
+        tab("Search").performClick()
+        waitForText("The best match first, then a section per type", substring = true)
+        compose.runOnUiThread { dispatcher!!.onBackPressed() }
+        waitForText("Continue watching")
+    }
 }
