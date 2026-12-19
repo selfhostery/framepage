@@ -13,5 +13,8 @@
     "@tauri-apps/cli": "2.13.0",
     "dbus-next": "0.10.2",
     "webdriverio": "10.2.0"
+  },
+  "overrides": {
+    "usocket": "npm:@favware/skip-dependency@1.2.2"
   }
 }

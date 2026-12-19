@@ -63,8 +63,8 @@ pub fn create_main<R: Runtime>(
         .menu(menu(app, Lang::system())?)
         .on_navigation(move |url| follow(&nav, url, false))
         .on_page_load(|window, payload| {
-            // A page of the server loaded (a sign-in, a reload): the bell is
-            // read now, not in a minute.
+            // A page of the server loaded (a reload, a page opened from a
+            // notification): the bell is read now, not in a minute.
             let app = window.app_handle();
             let on_server = app
                 .state::<AppState>()
