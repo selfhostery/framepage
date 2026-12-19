@@ -27,6 +27,8 @@ const NOT_FRAMEPAGE = `http://127.0.0.1:${DRIVER_PORT}`
 const FAKE = process.env.TMDB_FAKE_URL
 const linux = process.platform === 'linux'
 const windows = process.platform === 'win32'
+// The Linux run's update key and server (run-linux.sh, updates.mjs).
+const UPDATE_KEY = process.env.UPDATE_KEY
 
 if (!APP) throw new Error('APP_PATH must name the built app')
 mkdirSync(SHOTS, { recursive: true })
@@ -41,6 +43,8 @@ let app
 let server
 // Linux: the notification server and the tray on the session bus.
 let desktop
+// Linux: the update server.
+let updates
 
 async function startApp() {
   app = await remote({
@@ -88,6 +92,7 @@ before(async () => {
   // The fake TMDB's key, so the titles read from Plex come to the catalog.
   if (FAKE) await server.tmdbKey(FAKE)
   if (linux) desktop = await (await import('./dbus-fakes.mjs')).startFakes()
+  if (UPDATE_KEY) updates = await (await import('./updates.mjs')).startUpdates({ port: Number(process.env.UPDATE_PORT), key: UPDATE_KEY })
 
   const args = process.env.NATIVE_DRIVER ? ['--native-driver', process.env.NATIVE_DRIVER] : []
   driver = spawn('tauri-driver', args, { stdio: ['ignore', 'inherit', 'inherit'] })
@@ -107,6 +112,7 @@ after(async () => {
   await stopApp()
   driver?.kill()
   desktop?.stop()
+  updates?.stop()
 })
 
 test('the first start asks for the server’s address', async () => {
@@ -250,12 +256,13 @@ test('the server’s pages can’t call the app', async (t) => {
       ipc.invoke('plugin:opener|open_url', { url: 'https://example.com' }),
       ipc.invoke('plugin:notification|notify', { options: { title: 'x' } }),
       ipc.invoke('plugin:autostart|enable'),
+      ipc.invoke('plugin:updater|check'),
     ]
     return (await Promise.allSettled(calls)).map((x) => x.status)
   })
   t.diagnostic(`IPC from the server's page: ${results.join(', ')}`)
   // Tauri's IPC is on every page, but no capability lets a remote one use it.
-  if (results[0] !== 'no ipc') assert.deepEqual(results, ['rejected', 'rejected', 'rejected', 'rejected', 'rejected'])
+  if (results[0] !== 'no ipc') assert.deepEqual(results, ['rejected', 'rejected', 'rejected', 'rejected', 'rejected', 'rejected'])
 })
 
 test('changing the server shows the one in use; Cancel and Escape go back to it', async () => {
@@ -330,29 +337,73 @@ const windowIs = (state) =>
 
 const autostartEntry = join(homedir(), '.config', 'autostart', 'Framepage.desktop')
 
+const UPDATE_ITEM = 'Update to 9.9.9'
+
+// The update server has 9.9.9 from the start: each start of the app looked
+// (two by now), found it and offers it, and installed nothing.
+test('an update is offered, told about once, and nothing is installed by itself', { skip: !UPDATE_KEY && 'the update server of the Linux run' }, async () => {
+  await app.waitUntil(async () => desktop.registered(), { timeout: 15_000, timeoutMsg: 'no tray icon registered' })
+  await app.waitUntil(async () => (await desktop.menuItems())[0]?.label === UPDATE_ITEM, {
+    timeout: 30_000,
+    timeoutMsg: 'the tray menu never offered the update',
+  })
+  const told = desktop.notifications().filter((n) => n.summary === 'Framepage 9.9.9 is available')
+  assert.equal(told.length, 1, 'told about 9.9.9 once, not on every start')
+  assert.equal(told[0].body, 'To install it, choose “Update to 9.9.9” in the menu of the window or of the tray icon.')
+  const asked = updates.asked()
+  assert.ok(asked.filter((p) => p === '/latest.json').length >= 2, `looked at each start: ${asked}`)
+  assert.equal(asked.includes(updates.file), false, 'the update was downloaded without being asked to')
+  assert.equal(await onServer(), true)
+})
+
 test('the tray icon: its menu; Start with Windows is off until turned on', { skip: !linux && 'the D-Bus tray of the Linux run' }, async () => {
   await app.waitUntil(async () => desktop.registered(), { timeout: 15_000, timeoutMsg: 'no tray icon registered' })
   assert.equal(await desktop.tooltip(), 'Framepage')
+  // The update's item comes first while an update is offered (the test before).
+  const own = (items) => (UPDATE_KEY ? items.slice(2) : items)
   const items = await desktop.menuItems()
   assert.deepEqual(
     items.map((i) => i.label),
-    ['Open Framepage', 'Start with Windows', '-', 'Quit'],
+    [...(UPDATE_KEY ? [UPDATE_ITEM, '-'] : []), 'Open Framepage', 'Start with Windows', '-', 'Quit'],
   )
-  assert.equal(items[1].checked, false)
+  assert.equal(own(items)[1].checked, false)
   assert.equal(existsSync(autostartEntry), false)
 
   await desktop.choose('Start with Windows')
   await app.waitUntil(async () => existsSync(autostartEntry), { timeout: 5000, timeoutMsg: 'no autostart entry' })
   assert.match(readFileSync(autostartEntry, 'utf8'), /--autostart/)
-  await app.waitUntil(async () => (await desktop.menuItems())[1].checked, { timeout: 5000, timeoutMsg: 'not checked' })
+  await app.waitUntil(async () => own(await desktop.menuItems())[1].checked, { timeout: 5000, timeoutMsg: 'not checked' })
   await desktop.choose('Start with Windows')
   await app.waitUntil(async () => !existsSync(autostartEntry), { timeout: 5000, timeoutMsg: 'the autostart entry stayed' })
-  await app.waitUntil(async () => !(await desktop.menuItems())[1].checked, { timeout: 5000, timeoutMsg: 'still checked' })
+  await app.waitUntil(async () => !own(await desktop.menuItems())[1].checked, { timeout: 5000, timeoutMsg: 'still checked' })
 
   // A click on the icon and Open Framepage keep the window where it is.
   await desktop.activate()
   await desktop.choose('Open Framepage')
   await sleep(500)
+  assert.equal(await onServer(), true)
+})
+
+// Chosen in the menu, the update is downloaded and its signature checked; the
+// stand-in is no AppImage, so installing it fails: the app says so and runs
+// on as it was, the update still offered.
+test('the update is downloaded only when chosen in the menu', { skip: !UPDATE_KEY && 'the update server of the Linux run' }, async () => {
+  const from = desktop.notifications().length
+  await desktop.choose(UPDATE_ITEM)
+  await app.waitUntil(async () => updates.asked().includes(updates.file), { timeout: 15_000, timeoutMsg: 'the update was not downloaded' })
+  let failed
+  await app.waitUntil(
+    async () => {
+      failed = desktop.notifications().slice(from).find((n) => n.summary === 'Framepage couldn’t update')
+      return Boolean(failed)
+    },
+    { timeout: 15_000, timeoutMsg: 'no notification of the failed update' },
+  )
+  assert.equal(failed.body, 'Nothing was changed. Try again later from the menu.')
+  await app.waitUntil(async () => (await desktop.menuItems())[0]?.label === UPDATE_ITEM, {
+    timeout: 10_000,
+    timeoutMsg: 'the update is no longer offered',
+  })
   assert.equal(await onServer(), true)
 })
 

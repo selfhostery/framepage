@@ -21,9 +21,13 @@ tauri-plugin-window-state = "=2.5.1"
 tauri-plugin-notification = "=2.8.1"
 tauri-plugin-autostart = "=2.7.0"
 tauri-plugin-single-instance = "=2.5.5"
+# Updates: found by the app, installed only when the user chooses to
+# (update.rs). The system's TLS, as the address check's.
+tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["native-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
+semver = "1"
 sys-locale = "0.3.2"
 # The address check. The system's TLS (SChannel on Windows) trusts the same
 # certificates as WebView2, so a server the window can open passes the check.
@@ -43,6 +47,10 @@ rcgen = "=0.14.10"
 rsa = "=0.10.0"
 rand = "=0.10.4"
 tokio-native-tls = "=0.3.1"
+# The release's check of its update files' signatures (update.rs, run by
+# .github/workflows/desktop-release.yml): the updater's own verifier.
+minisign-verify = "=0.3.2"
+base64 = "=0.23.1"
 
 # The test's RSA key is made in a moment, not in seconds.
 [profile.dev.package.crypto-bigint]

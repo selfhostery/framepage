@@ -2,7 +2,8 @@
 // a window (WebView2 on Windows). The app has one screen of its own, the
 // server's address; everything else is the server's web app. It lives in the
 // tray with the bell's count and tells what is new in the bell as
-// notifications of the system. docs/desktop.md.
+// notifications of the system. It offers its own updates, and installs one
+// only when the user chooses to. docs/desktop.md.
 //
 // No console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -15,6 +16,7 @@ mod i18n;
 mod navigation;
 mod settings;
 mod tray;
+mod update;
 mod watch;
 mod webview2;
 mod window;
@@ -29,6 +31,7 @@ use url::Url;
 use i18n::Lang;
 use settings::Settings;
 use tray::AutostartItems;
+use update::Updates;
 use watch::Watch;
 
 /// What the app keeps while it runs: the settings and where they are stored.
@@ -44,12 +47,25 @@ impl AppState {
 
     /// Keeps a new server: saved to disk first, then used.
     pub fn set_server(&self, server: Url) -> std::io::Result<()> {
+        self.change(|settings| settings.server = Some(server))
+    }
+
+    pub fn update_told(&self) -> Option<String> {
+        self.settings.read().ok()?.update_told.clone()
+    }
+
+    pub fn set_update_told(&self, version: &str) -> std::io::Result<()> {
+        self.change(|settings| settings.update_told = Some(version.to_owned()))
+    }
+
+    /// Changes the settings: saved to disk first, then used.
+    fn change(&self, edit: impl FnOnce(&mut Settings)) -> std::io::Result<()> {
         let mut settings = self
             .settings
             .write()
             .map_err(|_| std::io::Error::other("settings lock"))?;
         let mut next = settings.clone();
-        next.server = Some(server);
+        edit(&mut next);
         next.save(&self.file)?;
         *settings = next;
         Ok(())
@@ -79,6 +95,8 @@ fn main() {
                 .arg(tray::AUTOSTART_ARG)
                 .build(),
         )
+        // Used from Rust only (update.rs): no page may call it.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::screen_state,
             commands::connect,
@@ -90,6 +108,7 @@ fn main() {
             app.manage(AppState { file, settings });
             app.manage(Watch::default());
             app.manage(AutostartItems::<tauri::Wry>(Mutex::default()));
+            app.manage(Updates::<tauri::Wry>::default());
             tray::create(app.handle(), lang)?;
             // The window is built once the event loop runs: on Windows,
             // building it inside setup waits for WebView2, which needs that
@@ -102,6 +121,7 @@ fn main() {
                     return;
                 }
                 watch::start(&handle, lang);
+                update::start(&handle, lang);
             });
             Ok(())
         })

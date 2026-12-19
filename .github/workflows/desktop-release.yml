@@ -1,0 +1,204 @@
+# The desktop app's release (docs/desktop.md, "Releases and updates"): a tag
+# vX.Y.Z builds the Windows installers of version X.Y.Z, signs the update
+# files with the updater's key from the repository's secrets and attaches the
+# installers and latest.json (what the app's updater reads) to the GitHub
+# release of that tag (created when there is none: the Android release and
+# this one share the tag).
+#
+# Dry runs publish nothing: a pull request that changes this workflow, the
+# manifest's script or tauri.conf.json builds version 0.0.1 and signs it with
+# a key pair made for the run (never kept); a manual run (Actions → Desktop
+# release → Run workflow, on main only) signs with the repository's key, so
+# it checks that key against the public key in tauri.conf.json. Their files
+# are kept as the run's artifact. A tag or a manual run without the key's
+# secrets or without the public key fails: only a pull request signs with a
+# key of its own.
+name: Desktop release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/desktop-release.yml
+      - desktop/scripts/update-manifest.mjs
+      - desktop/src-tauri/tauri.conf.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  release:
+    name: "Desktop: release installers"
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      # Creating the release and uploading the files.
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.1
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      # The build that CI's desktop job keeps (ci.yml), only read here.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/bin/tauri-driver.exe
+            desktop/src-tauri/target/
+          key: desktop-windows-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      # The app's version is the tag without "v" (the files in the repository
+      # keep the version of builds outside a release). Only X.Y.Z tags, as
+      # the Android release takes them; the MSI installer also needs the major
+      # and minor parts to be 255 at most. A dry run builds 0.0.1.
+      - name: Version from the tag
+        id: version
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.1' }}
+        run: |
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]]; then
+            echo "::error::The tag $TAG is not vX.Y.Z (each part 0 to 999, no leading zeros)"
+            exit 1
+          fi
+          if [ "${BASH_REMATCH[1]}" -gt 255 ] || [ "${BASH_REMATCH[2]}" -gt 255 ]; then
+            echo "::error::The MSI installer takes versions up to 255.255.x; the tag is $TAG"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "name=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "version ${TAG#v}"
+      - name: Install the tools
+        run: npm ci --no-audit --no-fund
+      # The key: the repository's for a tag and a manual run (on main only),
+      # which fail without its secrets or without the public key in
+      # tauri.conf.json; for a pull request a pair made here, with a random
+      # password, deleted at the end. The secrets reach no other run. The
+      # private key and its password stay in the environment of the build
+      # step only; GitHub masks the secrets in the log, and the key and
+      # password made here are masked too. None is printed.
+      - name: Build the installers and sign the update files
+        id: build
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          VERSION: ${{ steps.version.outputs.name }}
+          RELEASE_KEY: ${{ (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          RELEASE_KEY_PASSWORD: ${{ (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: |
+          pubkey=$(node -p "require('./src-tauri/tauri.conf.json').plugins.updater.pubkey.trim()")
+          conf="$RUNNER_TEMP/release.conf.json"
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; then
+            echo "::error::A manual run signs with the repository's key, so it runs on main only (this is $REF)"
+            exit 1
+          fi
+          if [ "$EVENT" != pull_request ]; then
+            if [ -z "$RELEASE_KEY" ] || [ -z "$pubkey" ]; then
+              echo "::error::The updater's key is not set: the secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, and the public key in desktop/src-tauri/tauri.conf.json (plugins.updater.pubkey); see docs/desktop.md"
+              exit 1
+            fi
+            echo "Signed with the repository's key"
+            echo "key=repository" >> "$GITHUB_OUTPUT"
+            export TAURI_SIGNING_PRIVATE_KEY="$RELEASE_KEY"
+            export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$RELEASE_KEY_PASSWORD"
+            printf '{"version": "%s", "bundle": {"createUpdaterArtifacts": true}}' "$VERSION" > "$conf"
+          else
+            echo "Signed with a key pair made for this run"
+            echo "key=run" >> "$GITHUB_OUTPUT"
+            keys="$RUNNER_TEMP/update-keys"
+            mkdir -p "$keys"
+            password=$(openssl rand -hex 24)
+            echo "::add-mask::$password"
+            npx tauri signer generate --ci --password "$password" --write-keys "$keys/update.key" > /dev/null
+            pubkey=$(cat "$keys/update.key.pub")
+            private_key=$(cat "$keys/update.key")
+            echo "::add-mask::$private_key"
+            export TAURI_SIGNING_PRIVATE_KEY="$private_key"
+            export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$password"
+            printf '{"version": "%s", "bundle": {"createUpdaterArtifacts": true}, "plugins": {"updater": {"pubkey": "%s"}}}' "$VERSION" "$pubkey" > "$conf"
+          fi
+          echo "pubkey=$pubkey" >> "$GITHUB_OUTPUT"
+          npx tauri build --ci --config "$conf"
+      - name: Delete the key made for the run
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/update-keys"
+      # The files of the release, with latest.json: the update files are the
+      # installers themselves (Tauri 2's updater runs them), each with its
+      # signature. The NSIS installer is the one the app installs with; the
+      # MSI one updates an app installed from an MSI.
+      - name: The release's files and latest.json
+        id: files
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.name }}
+          REPO: ${{ github.repository }}
+        run: |
+          bundle=src-tauri/target/release/bundle
+          out="$RUNNER_TEMP/release"
+          mkdir -p "$out"
+          nsis="Framepage_${VERSION}_x64-setup.exe"
+          msi="Framepage_${VERSION}_x64_en-US.msi"
+          cp "$bundle/nsis/$nsis" "$bundle/nsis/$nsis.sig" "$bundle/msi/$msi" "$bundle/msi/$msi.sig" "$out/"
+          node scripts/update-manifest.mjs --version "$VERSION" \
+            --base-url "https://github.com/$REPO/releases/download/$TAG/" \
+            --notes "https://github.com/$REPO/releases/tag/$TAG" \
+            --out "$out/latest.json" \
+            "windows-x86_64-nsis=$out/$nsis" "windows-x86_64-msi=$out/$msi" "windows-x86_64=$out/$nsis"
+          (cd "$out" && sha256sum "$nsis" > "$nsis.sha256" && sha256sum "$msi" > "$msi.sha256")
+          cat "$out/latest.json"
+          echo "dir=$out" >> "$GITHUB_OUTPUT"
+      # The app carries the tag's version, and every file latest.json lists
+      # is signed for that version by the key whose public half the app
+      # checks with (the updater's own verifier, update.rs).
+      - name: Check the version and the signatures
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
+          UPDATE_PUBKEY: ${{ steps.build.outputs.pubkey }}
+          LATEST_JSON: ${{ steps.files.outputs.dir }}/latest.json
+          UPDATE_FILES: ${{ steps.files.outputs.dir }}
+        run: |
+          app_version=$(powershell -NoProfile -Command "(Get-Item src-tauri/target/release/Framepage.exe).VersionInfo.ProductVersion")
+          echo "Framepage.exe: $app_version"
+          app_version=$(tr -d '\r' <<< "$app_version")
+          if [ "$app_version" != "$VERSION" ] && [ "$app_version" != "$VERSION.0" ]; then
+            echo "::error::The app is version $app_version, not $VERSION"
+            exit 1
+          fi
+          cargo test --manifest-path src-tauri/Cargo.toml --locked update::tests::release_signatures -- --ignored --exact --nocapture
+      - name: Keep the release's files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: framepage-windows-release
+          path: ${{ steps.files.outputs.dir }}
+          retention-days: 14
+      # latest.json goes up last: until then the app's updater sees the
+      # previous release, never a manifest whose files aren't there yet.
+      - name: Attach the files to the release
+        if: github.ref_type == 'tag' && steps.build.outputs.key == 'repository'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.name }}
+          DIR: ${{ steps.files.outputs.dir }}
+        run: |
+          # The Android release may make it at the same moment.
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes || gh release view "$TAG" > /dev/null
+          fi
+          cd "$DIR"
+          gh release upload "$TAG" "Framepage_${VERSION}_x64-setup.exe" "Framepage_${VERSION}_x64-setup.exe.sha256" \
+            "Framepage_${VERSION}_x64_en-US.msi" "Framepage_${VERSION}_x64_en-US.msi.sha256" --clobber
+          gh release upload "$TAG" latest.json --clobber

@@ -15,7 +15,7 @@ Framepage for Windows: the web app of the user's own Framepage server in a windo
 - **Signing in is the web app's**, with its cookie, kept by the web view between starts. The app keeps no password and no key.
 - **The window stays on the server.** A page of the user's server (the same scheme, host and port) opens in the window; any other web address, a `mailto:` link, a link with `target="_blank"` or `window.open()` opens in the system's browser (a page of the server asked for in a new window opens in this one). The app never opens a second window. Other schemes are refused.
 - **The window's size and place** are remembered between starts ([window-state plugin](https://v2.tauri.app/plugin/window-state/)), but not whether it was shown, since the app may be quit with its window in the tray. On the first start the window is 1200×800 or less, so that it fits, with its frame, in the primary screen's work area (not under the taskbar), and centred there.
-- **Least power to the server's pages.** No Tauri API is put on the pages (`withGlobalTauri` is off: the address screen imports `invoke` from `@tauri-apps/api` itself). Tauri's IPC is present on every page, but only the address screen, a local page, has a capability ([`capabilities/address-screen.json`](../desktop/src-tauri/capabilities/address-screen.json)) for the app's three commands (`screen_state`, `connect`, `back_to_server`); the plugins' commands (notifications, autostart) are granted to no page, the app uses them from Rust; no capability lists a remote URL, so a server's page can call nothing, and each command also checks that the window shows the local page: exactly the app's origin on this platform (`http://tauri.localhost` on Windows, `tauri://localhost` elsewhere), no other port, scheme or host. The address screen has a strict Content Security Policy (`tauri.conf.json`).
+- **Least power to the server's pages.** No Tauri API is put on the pages (`withGlobalTauri` is off: the address screen imports `invoke` from `@tauri-apps/api` itself). Tauri's IPC is present on every page, but only the address screen, a local page, has a capability ([`capabilities/address-screen.json`](../desktop/src-tauri/capabilities/address-screen.json)) for the app's three commands (`screen_state`, `connect`, `back_to_server`); the plugins' commands (notifications, autostart, the updater) are granted to no page, the app uses them from Rust; no capability lists a remote URL, so a server's page can call nothing, and each command also checks that the window shows the local page: exactly the app's origin on this platform (`http://tauri.localhost` on Windows, `tauri://localhost` elsewhere), no other port, scheme or host. The address screen has a strict Content Security Policy (`tauri.conf.json`).
 - **The address check is made by the app**, not the page: the server's API sends no CORS headers, and the app's HTTP client (reqwest with the system's TLS, SChannel on Windows) trusts the same certificates as WebView2.
 - **WebView2's switches from the environment.** WebView2 documents `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` and `WEBVIEW2_USER_DATA_FOLDER` as overriding what an app sets, but a Tauri app doesn't get them; Microsoft Edge WebDriver starts the app with them to drive it. So the app passes them on itself ([`webview2.rs`](../desktop/src-tauri/src/webview2.rs)), keeping Tauri's own switches. Without them nothing changes.
 - **The window is opened once the event loop runs**, not inside Tauri's `setup`: on Windows, building it there waits for WebView2, which needs that loop, and no window ever appears.
@@ -23,11 +23,7 @@ Framepage for Windows: the web app of the user's own Framepage server in a windo
 - **Settings** live in `settings.json` in the app's config folder (`%APPDATA%\io.github.selfhostery.framepage\` on Windows); the web view's data (the cookie) in `%LOCALAPPDATA%\io.github.selfhostery.framepage\`.
 - **Identity:** the identifier `io.github.selfhostery.framepage` (as the Android app's), the name *Framepage*, the icon drawn from the logo ([`docs/assets/logo.svg`](assets/logo.svg)) with `npx tauri icon`.
 
-### What comes next
-
-The app is built in steps: the shell, then the tray with the bell's notifications.
-
-- **Releases and updates:** the installers attached to the GitHub release of a tag `vX.Y.Z`, as the Android APK is, and updates through Tauri's updater (signed update files; the app's version is then the tag's).
+- **Updates are offered, never installed by themselves.** The app looks for a new version when it starts and then once a day (an hour later when it got no answer), quietly: it reads `latest.json` of the newest GitHub release (`https://github.com/selfhostery/framepage/releases/latest/download/latest.json`) with Tauri's [updater plugin](https://v2.tauri.app/plugin/updater/). Only a release newer than the running version counts (no pre-release, never an older one). A new version gets **Update to X.Y.Z** at the top of the tray's menu and of the window's Framepage menu, and one notification of the system per version ("Framepage X.Y.Z is available", not again on the next start; the version told is kept in `settings.json`). Only that menu item downloads the update, checks its signature against the public key built into the app (`plugins.updater.pubkey` in `tauri.conf.json`; the signature must also name the version, `requireSignedVersion`) and runs the NSIS installer in its passive mode (a progress window, no questions; it installs for the current user, so no administrator rights), which starts the new version. A failed download or check leaves the app as it was, says so in a notification and keeps offering the update. The texts are in the system's language. The updater is used from Rust only: no page may call it, the server's pages as before get no IPC. A build without a public key (the repository until the owner adds it, below) never looks for updates.
 
 ## Code map
 
@@ -35,6 +31,7 @@ The app is built in steps: the shell, then the tray with the bell's notification
 desktop/
   ui/                   the address screen: index.html, style.css (DESIGN.md's tokens), main.js, i18n.js (en, ru, de)
   scripts/build-ui.mjs  ui/ and Noto Sans (npm) into dist/, the files Tauri embeds
+  scripts/update-manifest.mjs  the updater's latest.json, made of the signed update files (the release, the Linux UI tests)
   src-tauri/
     src/main.rs         start: plugins, the commands, the settings, the tray, the main window (closing hides it)
     src/window.rs       the main window: its start page, the navigation rule applied, new windows, the menu
@@ -50,9 +47,11 @@ desktop/
     src/webview2.rs     WebView2's switches from the environment (for WebDriver)
     capabilities/       what the address screen may call (nothing for the server's pages)
     icons/              the app's icons (npx tauri icon ../docs/assets/logo.svg)
-    tauri.conf.json     the app's name, identifier, version, the installers (NSIS for the current user, MSI)
+    src/update.rs       updates: looking for one now and daily, offering it in the menus, installing it when chosen
+    tauri.conf.json     the app's name, identifier, the installers (NSIS for the current user, MSI), the updater's key and endpoint
   e2e/                  the UI tests over WebDriver (app.test.mjs), the server's API they use (server.mjs), their Linux run (run-linux.sh)
                         with a D-Bus desktop of stand-ins (dbus-fakes.mjs), what they do on Windows outside WebDriver (windows.ps1)
+                        and an update server of the Linux run (updates.mjs)
   Dockerfile, compose.yaml  the Linux build and tests in Docker
 ```
 
@@ -61,7 +60,7 @@ desktop/
 The Windows installers are built on GitHub Actions only (below). On a developer's machine the app is built for **Linux in Docker**, to check its logic: the same code with WebKitGTK in place of WebView2. Run from the repository root:
 
 ```sh
-# the Rust checks and tests (the address, the navigation rule, the settings, the texts, the bell and what is new in it, the badge)
+# the Rust checks and tests (the address, the navigation rule, the settings, the texts, the bell and what is new in it, the badge, which versions are updates and when to look for them)
 docker compose -f desktop/compose.yaml run --rm --no-deps desktop sh -c 'npm ci && npm run ui && cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test'
 
 # the app built, then the UI tests under Xvfb against a fresh Framepage server (the UI test stand's)
@@ -73,6 +72,8 @@ docker compose -f desktop/compose.yaml down
 The second run builds the Linux app (`npx tauri build --no-bundle`), starts the server of [compose.test.yaml](../compose.test.yaml) (included by `desktop/compose.yaml`) with its fake TMDB and Plex, and runs [`e2e/app.test.mjs`](../desktop/e2e/app.test.mjs) through `tauri-driver` and WebKitWebDriver under Xvfb. Its screenshots are left in `desktop/e2e/screenshots/`. The first `down` makes sure the server is built from the current code and has an empty database (the tests create its first account).
 
 The UI tests go through a first start: the address screen; an empty address, one where nothing answers and one that isn't Framepage refused with their texts; the server's address taken, the web app's sign-in in the window, Home; other sites kept out of the window and no second window; no Tauri API and no IPC for the server's pages; the address screen opened to change the server (with the current address; Cancel and Escape); and the next start opening the server at once, still signed in (on Windows: at once, see below); back and forward in the top bar; then the bell: a Plex account connected through the API (the fake Plex) rings it, the tray's count and a notification follow, a new start counts what waits but tells nothing, and a click on the notification of a new suggestion opens the sync screen. The menu itself is native and out of WebDriver's reach, and so are the tray and the notifications: the Linux run has a D-Bus session of its own (`dbus-run-session`) where the tests are the notification server and the tray ([`e2e/dbus-fakes.mjs`](../desktop/e2e/dbus-fakes.mjs); on Linux the app's tray icon is a StatusNotifierItem), so they read the notifications, click one, read the tray icon's tooltip, picture and menu, click it, turn Start with Windows on and off (the autostart entry in `~/.config/autostart`) and end the app with Quit. On Windows the tests close the window with `WM_CLOSE` (it hides; the app runs on), click the tray icon by its window message, start the app again (no second app; the window shows), read the app's notifications that Windows keeps (WinRT's notification history, by the app's AppUserModelID: the new ones are there, nothing after a new start) and take screenshots of the whole screen with the tray icon (taken out of the hidden icons) and of the notification center ([`e2e/windows.ps1`](../desktop/e2e/windows.ps1)). A click on a Windows notification is Windows' own and is checked by hand. The Linux run hands the system's browser a stand-in `xdg-open` that writes down what it gets, so the tests also check that the other sites really went there. A new window (`window.open()`, as a `target="_blank"` link asks) is tested on Windows only: under WebKitWebDriver new windows are the automation's own and never reach the app (a WebDriver click on a `target="_blank"` link is the automation's on both). On Windows msedgedriver gives every session a new, empty WebView2 profile, so the next start there shows that the server opens at once (its sign-in page); that the cookie survives a restart is checked on Linux, where the driver keeps the app's profile.
+
+Updates are tested on Linux, where the tests stand in for GitHub's releases: `run-linux.sh` makes a key pair for that run only (kept nowhere) and builds the app with its public key and the tests' update server (`127.0.0.1:18090`, [`e2e/updates.mjs`](../desktop/e2e/updates.mjs)) as the updater's endpoint (`tauri build --config`). That server offers version 9.9.9: a stand-in file signed with the run's key, listed in a `latest.json` made by the release's own script. The app looks at each start, offers **Update to 9.9.9** at the top of the tray's menu, tells about it in one notification only (not again at the next start) and downloads nothing; once the item is chosen, it downloads the file and checks its signature, can't install it (it isn't an AppImage), says so in a notification and keeps offering it. The Windows run builds the app as the repository has it, so it looks for updates only once the public key is there.
 
 **Linux, as a check only:** on WebKitGTK the navigation rule also applies to frames inside a page (WebView2 asks only for the window's own navigations), so an embedded player from another site doesn't load there. The Linux build is not shipped.
 
@@ -87,3 +88,32 @@ To try an installer: open the run of a pull request in GitHub's Actions tab, dow
 Tauri's crates and its CLI are pinned exactly (`desktop/src-tauri/Cargo.toml`, `desktop/package.json`; `Cargo.lock` and `package-lock.json` are committed), the latest stable release at least two weeks old, as the web app's packages are. `tauri`, `tauri-build`, `@tauri-apps/cli` and `@tauri-apps/api` are moved together.
 
 The Linux tests' D-Bus library (`dbus-next`, a dev dependency) has an optional native socket module, `usocket`, which no longer works on current Node; `overrides` in `desktop/package.json` puts an empty package in its place, and `dbus-next` then uses Node's own socket.
+
+## Releases and updates
+
+**A release is the tag `vX.Y.Z`** that also releases the Android app and the image ([development.md](development.md#releases)); there is no tag of the desktop app's own, so one version number names everything that a release ships. The tag starts [desktop-release.yml](../.github/workflows/desktop-release.yml) (**Desktop: release installers**, on `windows-latest`), which
+
+1. takes the version from the tag (`X.Y.Z`, as the Android release checks it; the MSI installer also needs the major and minor parts to be 255 at most);
+2. builds the installers of that version, `npx tauri build --config` with `{"version": "X.Y.Z", "bundle": {"createUpdaterArtifacts": true}}`: the version is never written in a file of the repository (`Cargo.toml`'s `0.1.0` is the version of the builds outside a release, which is older than any release), and Tauri signs each installer with the updater's private key from the secrets (a `.sig` beside it, which names the version);
+3. writes `latest.json` with [`scripts/update-manifest.mjs`](../desktop/scripts/update-manifest.mjs): the version, the release's page as its notes, and for `windows-x86_64-nsis`, `windows-x86_64-msi` and `windows-x86_64` (the NSIS installer) the installer's address in the tag's release and its signature;
+4. checks that `Framepage.exe` is version `X.Y.Z` and that every file `latest.json` lists is signed for that version by the key whose public half is in `tauri.conf.json` (the updater's own verifier, the ignored Rust test `update::tests::release_signatures`);
+5. keeps the files as the run's artifact **framepage-windows-release** and attaches to the tag's GitHub release (made when there is none yet) `Framepage_X.Y.Z_x64-setup.exe`, `Framepage_X.Y.Z_x64_en-US.msi`, each with a `.sha256`, and `latest.json` last, so the app never reads a manifest whose files aren't there yet. Running it again for the same tag replaces them.
+
+The app reads `releases/latest/download/latest.json`: GitHub's newest release that isn't a pre-release. It installs only a version newer than its own, so a manifest can't make it go back. While a tag's run is still building (a quarter of an hour or so), the tag's release may already be the newest one, made by the Android release, without `latest.json` yet: the app's look then gets a 404, which counts as no answer, and it looks again an hour later.
+
+**Dry runs** publish nothing. A pull request that changes the workflow, the manifest's script or `tauri.conf.json` runs it for version 0.0.1 with a key pair made for the run (a random password, deleted at the end); only a pull request signs with a key of its own. A manual run (Actions → **Desktop release** → Run workflow, on `main` only; on another branch it fails, and the secrets never reach it) signs with the repository's key, so it checks the secrets against the public key in `tauri.conf.json` before the first tag. A tag or a manual run without the secrets or without the public key fails, saying which is missing, and publishes nothing.
+
+### The updater's key (once, by the owner)
+
+The key signs every update: the app installs only an update signed with the private key whose public half it carries. **A lost key (or its password) means the installed apps can't be updated any more** (a new release would have to be installed by hand); a leaked one lets others make "updates". It is made once, kept safe outside the repository, and never shown in a log.
+
+1. **Make the pair** with Tauri's CLI (from `desktop/`, after `npm ci`), with a password of its own:
+   ```sh
+   npx tauri signer generate --write-keys ~/.tauri/framepage-updater.key
+   ```
+   It asks for the password and writes the private key (`framepage-updater.key`) and the public key (`framepage-updater.key.pub`, one line).
+2. **The public key into the app:** the line of `framepage-updater.key.pub` as `plugins.updater.pubkey` in [`desktop/src-tauri/tauri.conf.json`](../desktop/src-tauri/tauri.conf.json), by a pull request. From then on every build looks for updates, the CI ones too.
+3. **The private key into the repository's secrets** (Settings → Secrets and variables → Actions): `TAURI_SIGNING_PRIVATE_KEY`, the content of `framepage-updater.key`, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, its password.
+4. **Check them**, once the public key is on `main`, with a manual run of **Desktop release** on `main`: it fails at once if a secret or the public key is missing, and the step "Check the version and the signatures" passes only when the secrets and the public key are a pair. Until then a tag fails its desktop release (the Android release and the image are not affected), so the key comes before the next tag.
+5. Keep `framepage-updater.key` and its password in a safe place (a password manager), apart from each other.
+

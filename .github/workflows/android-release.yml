@@ -120,7 +120,8 @@ jobs:
           TAG: ${{ github.ref_name }}
           APK: ${{ steps.apk.outputs.file }}
         run: |
+          # The desktop release may make it at the same moment.
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes || gh release view "$TAG" > /dev/null
           fi
           gh release upload "$TAG" "$APK" "$APK.sha256" --clobber

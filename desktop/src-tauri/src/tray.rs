@@ -1,5 +1,6 @@
 //! The tray icon: the bell's count on the app's icon, a click shows the
-//! window, and its menu has Open Framepage, Start with Windows and Quit.
+//! window, and its menu has Open Framepage, Start with Windows and Quit (and
+//! Update to X.Y.Z once an update is found, update.rs).
 //! Start with Windows is the autostart plugin's entry (off until the user
 //! turns it on); the window's menu has the same switch, and both show it.
 
@@ -13,6 +14,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::badge;
 use crate::i18n::Lang;
+use crate::update;
 use crate::window::{self, menu_id};
 
 pub const TRAY: &str = "main";
@@ -35,6 +37,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>, lang: Lang) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, menu_id::QUIT, t.quit, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&open, &autostart, &separator, &quit])?;
+    update::add_place(app, update::Place::Menu(menu.clone()));
     TrayIconBuilder::with_id(TRAY)
         .icon(ICON.clone())
         .tooltip(lang.tooltip(0))
