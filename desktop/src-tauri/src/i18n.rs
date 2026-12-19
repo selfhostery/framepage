@@ -219,7 +219,7 @@ impl Lang {
             Lang::De => (
                 format!("Framepage {version} ist verfügbar"),
                 format!(
-                    "Zum Installieren „{item}“ im Menü des Fensters oder des Tray-Symbols wählen."
+                    "Wählen Sie zum Installieren „{item}“ im Menü des Fensters oder des Tray-Symbols."
                 ),
             ),
         }

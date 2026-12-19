@@ -8,10 +8,11 @@
 # Dry runs publish nothing: a pull request that changes this workflow, the
 # manifest's script or tauri.conf.json builds version 0.0.1 and signs it with
 # a key pair made for the run (never kept); a manual run (Actions → Desktop
-# release → Run workflow) signs with the repository's key when it is set, so
+# release → Run workflow, on main only) signs with the repository's key, so
 # it checks that key against the public key in tauri.conf.json. Their files
-# are kept as the run's artifact. A tag without the key's secrets or without
-# the public key does the same as a pull request: it warns and publishes nothing.
+# are kept as the run's artifact. A tag or a manual run without the key's
+# secrets or without the public key fails: only a pull request signs with a
+# key of its own.
 name: Desktop release
 
 on:
@@ -81,32 +82,39 @@ jobs:
           echo "version ${TAG#v}"
       - name: Install the tools
         run: npm ci --no-audit --no-fund
-      # The key: the repository's for a tag and a manual run, when both its
-      # secrets and the public key in tauri.conf.json are there; otherwise a
-      # pair made here, with a random password, deleted at the end. The
+      # The key: the repository's for a tag and a manual run (on main only),
+      # which fail without its secrets or without the public key in
+      # tauri.conf.json; for a pull request a pair made here, with a random
+      # password, deleted at the end. The secrets reach no other run. The
       # private key and its password stay in the environment of the build
-      # step only; GitHub masks the secrets in the log, and the password made
-      # here is masked too. None is printed.
+      # step only; GitHub masks the secrets in the log, and the key and
+      # password made here are masked too. None is printed.
       - name: Build the installers and sign the update files
         id: build
         env:
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           VERSION: ${{ steps.version.outputs.name }}
-          RELEASE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          RELEASE_KEY: ${{ (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          RELEASE_KEY_PASSWORD: ${{ (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           pubkey=$(node -p "require('./src-tauri/tauri.conf.json').plugins.updater.pubkey.trim()")
           conf="$RUNNER_TEMP/release.conf.json"
-          if [ "$EVENT" != pull_request ] && [ -n "$RELEASE_KEY" ] && [ -n "$pubkey" ]; then
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; then
+            echo "::error::A manual run signs with the repository's key, so it runs on main only (this is $REF)"
+            exit 1
+          fi
+          if [ "$EVENT" != pull_request ]; then
+            if [ -z "$RELEASE_KEY" ] || [ -z "$pubkey" ]; then
+              echo "::error::The updater's key is not set: the secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, and the public key in desktop/src-tauri/tauri.conf.json (plugins.updater.pubkey); see docs/desktop.md"
+              exit 1
+            fi
             echo "Signed with the repository's key"
             echo "key=repository" >> "$GITHUB_OUTPUT"
             export TAURI_SIGNING_PRIVATE_KEY="$RELEASE_KEY"
             export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$RELEASE_KEY_PASSWORD"
             printf '{"version": "%s", "bundle": {"createUpdaterArtifacts": true}}' "$VERSION" > "$conf"
           else
-            if [ "$EVENT" != pull_request ]; then
-              echo "::warning::The updater's key is not set (the secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, the public key in desktop/src-tauri/tauri.conf.json): signed with a key made for this run, nothing is published"
-            fi
             echo "Signed with a key pair made for this run"
             echo "key=run" >> "$GITHUB_OUTPUT"
             keys="$RUNNER_TEMP/update-keys"
@@ -115,8 +123,9 @@ jobs:
             echo "::add-mask::$password"
             npx tauri signer generate --ci --password "$password" --write-keys "$keys/update.key" > /dev/null
             pubkey=$(cat "$keys/update.key.pub")
-            echo "::add-mask::$(cat "$keys/update.key")"
-            export TAURI_SIGNING_PRIVATE_KEY="$(cat "$keys/update.key")"
+            private_key=$(cat "$keys/update.key")
+            echo "::add-mask::$private_key"
+            export TAURI_SIGNING_PRIVATE_KEY="$private_key"
             export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$password"
             printf '{"version": "%s", "bundle": {"createUpdaterArtifacts": true}, "plugins": {"updater": {"pubkey": "%s"}}}' "$VERSION" "$pubkey" > "$conf"
           fi
