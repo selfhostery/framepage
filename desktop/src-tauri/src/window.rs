@@ -1,15 +1,16 @@
 //! The main window: the server's web app, or the address screen until there
 //! is a server. Its navigation is held to the server (navigation.rs).
 
-use tauri::menu::{Menu, MenuItem, Submenu};
-use tauri::webview::NewWindowResponse;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
 use crate::i18n::Lang;
 use crate::navigation::{self, Decision};
-use crate::AppState;
+use crate::watch::Watch;
+use crate::{tray, AppState};
 
 pub const MAIN: &str = "main";
 pub const ADDRESS_SCREEN: &str = "index.html";
@@ -18,11 +19,17 @@ pub mod menu_id {
     pub const CHANGE_SERVER: &str = "change-server";
     pub const RELOAD: &str = "reload";
     pub const QUIT: &str = "quit";
+    pub const OPEN: &str = "open";
+    pub const AUTOSTART: &str = "autostart";
 }
 
 /// Opens the main window on the server, or on the address screen without one.
-/// Its size and place are restored by the window-state plugin.
-pub fn create_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
+/// Its size and place are restored by the window-state plugin. `hidden`: it
+/// starts in the tray (the start with Windows).
+pub fn create_main<R: Runtime>(
+    app: &AppHandle<R>,
+    hidden: bool,
+) -> tauri::Result<WebviewWindow<R>> {
     let start = match app.state::<AppState>().server() {
         Some(server) => WebviewUrl::External(server),
         None => WebviewUrl::App(ADDRESS_SCREEN.into()),
@@ -31,6 +38,7 @@ pub fn create_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindo
     let popup = app.clone();
     let builder = WebviewWindowBuilder::new(app, MAIN, start)
         .title("Framepage")
+        .visible(!hidden)
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1);
     // The first start's size and place, within the screen's work area (not
     // under the taskbar); later starts restore the user's (window-state).
@@ -54,6 +62,18 @@ pub fn create_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindo
     let builder = builder
         .menu(menu(app, Lang::system())?)
         .on_navigation(move |url| follow(&nav, url, false))
+        .on_page_load(|window, payload| {
+            // A page of the server loaded (a reload, a page opened from a
+            // notification): the bell is read now, not in a minute.
+            let app = window.app_handle();
+            let on_server = app
+                .state::<AppState>()
+                .server()
+                .is_some_and(|s| s.origin() == payload.url().origin());
+            if payload.event() == PageLoadEvent::Finished && on_server {
+                app.state::<Watch>().read_now();
+            }
+        })
         .on_new_window(move |url, _| {
             // A link with target="_blank" or window.open(): never a second
             // window of the app. The server's own pages open in this window.
@@ -127,7 +147,7 @@ fn follow<R: Runtime>(app: &AppHandle<R>, url: &Url, new_window: bool) -> bool {
     }
 }
 
-/// The window's menu: Framepage → Change server…, Reload, Quit.
+/// The window's menu: Framepage → Change server…, Reload, Start with Windows, Quit.
 fn menu<R: Runtime>(app: &AppHandle<R>, lang: Lang) -> tauri::Result<Menu<R>> {
     let t = lang.texts();
     let change = MenuItem::with_id(
@@ -138,12 +158,26 @@ fn menu<R: Runtime>(app: &AppHandle<R>, lang: Lang) -> tauri::Result<Menu<R>> {
         Some("CmdOrCtrl+Shift+L"),
     )?;
     let reload = MenuItem::with_id(app, menu_id::RELOAD, t.reload, true, Some("F5"))?;
+    let autostart = tray::autostart_item(app, lang)?;
     let quit = MenuItem::with_id(app, menu_id::QUIT, t.quit, true, Some("CmdOrCtrl+Q"))?;
-    let framepage = Submenu::with_items(app, "Framepage", true, &[&change, &reload, &quit])?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let framepage = Submenu::with_items(
+        app,
+        "Framepage",
+        true,
+        &[&change, &reload, &separator, &autostart, &quit],
+    )?;
     Menu::with_items(app, &[&framepage])
 }
 
+/// The window's menu and the tray's.
 pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    match id {
+        menu_id::QUIT => app.exit(0),
+        menu_id::OPEN => show_main(app),
+        menu_id::AUTOSTART => tray::toggle_autostart(app),
+        _ => {}
+    }
     let Some(window) = app.get_webview_window(MAIN) else {
         return;
     };
@@ -154,8 +188,16 @@ pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
         menu_id::RELOAD => {
             let _ = window.reload();
         }
-        menu_id::QUIT => app.exit(0),
         _ => {}
+    }
+}
+
+/// Brings the window back: from the tray, minimized or behind others.
+pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
     }
 }
 

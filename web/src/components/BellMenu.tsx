@@ -15,7 +15,7 @@ const BADGE_MAX = 99
  * "Plex is read" after an account's first read (titles ready to import), the
  * titles with suggestions from Plex (they open the sync screen; each title
  * opens its page), and the problems of media servers that last. No banner,
- * no e-mail, no push.
+ * no e-mail, no push (but the desktop app tells what is new as notifications of the system: docs/desktop.md).
  */
 export function BellMenu() {
   const { t } = useTranslation()
