@@ -409,6 +409,11 @@ const waitForTooltip = (want) =>
 
 test('something new in the bell: the count on the tray icon and a notification', { skip: !FAKE && 'needs the fake Plex' }, async () => {
   const from = desktop?.notifications().length
+  // A read of the bell with nothing in it first: the first read after a
+  // sign-in only counts (on Windows the app has just signed in again).
+  await app.refresh()
+  await (await home()).waitForDisplayed({ timeout: 30_000 })
+  await sleep(2000)
   plexAccount = await server.connectPlex()
   const { count } = await server.bell()
   // A page that loads reads the bell at once (else within a minute).
