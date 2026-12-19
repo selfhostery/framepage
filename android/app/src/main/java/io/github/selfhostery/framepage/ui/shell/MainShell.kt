@@ -306,11 +306,12 @@ fun MainShell() {
         }
     }
 
+    // A tab always opens its own main screen: what was open over the tabs is left, and nothing is restored.
     fun goTo(route: Any) {
+        if (nav.currentDestination?.hasRoute(route::class) == true) return
         nav.navigate(route) {
-            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            popUpTo(nav.graph.findStartDestination().id)
             launchSingleTop = true
-            restoreState = true
         }
     }
 
