@@ -319,12 +319,14 @@ jobs:
           Start-Sleep -Seconds 2
           Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
       # The server the tests connect to: the web app built and embedded, a
-      # fresh database in the runner's temp folder.
-      - name: Build the Framepage server
+      # fresh database in the runner's temp folder; and its fake TMDB and
+      # Plex (cmd/tmdbfake), through which the tests make the bell ring.
+      - name: Build the Framepage server and its fakes
         run: |
           npm ci --prefix web --no-audit --no-fund
           npm run build --prefix web
           go build -o "$env:RUNNER_TEMP\framepage-server.exe" ./cmd/framepage
+          go build -o "$env:RUNNER_TEMP\tmdbfake.exe" ./cmd/tmdbfake
       # WebDriver: tauri-driver, and msedgedriver of the same version as the
       # runner's WebView2.
       - name: Get the WebDriver servers
@@ -345,23 +347,41 @@ jobs:
         env:
           FRAMEPAGE_ADDR: 127.0.0.1:4080
           FRAMEPAGE_URL: http://127.0.0.1:4080
+          TMDBFAKE_ADDR: 127.0.0.1:18081
+          TMDB_FAKE_URL: http://127.0.0.1:18081
+          # The server's outside services are the fakes (as in compose.test.yaml).
+          FRAMEPAGE_TMDB_API_URL: http://127.0.0.1:18081/3
+          FRAMEPAGE_TMDB_IMAGE_URL: http://127.0.0.1:18081/t/p
+          FRAMEPAGE_MDBLIST_API_URL: http://127.0.0.1:18081/mdblist
+          FRAMEPAGE_YOUTUBE_THUMB_URL: http://127.0.0.1:18081/yt/vi
+          FRAMEPAGE_PLEX_TV_URL: http://127.0.0.1:18081/plextv
+          FRAMEPAGE_PLEX_APP_URL: http://127.0.0.1:18081/plexapp
+          FRAMEPAGE_OPENLIBRARY_URL: http://127.0.0.1:18081/openlibrary
+          FRAMEPAGE_OPENLIBRARY_COVERS_URL: http://127.0.0.1:18081/openlibrary-covers
+          FRAMEPAGE_ANILIST_URL: http://127.0.0.1:18081/anilist
+          FRAMEPAGE_ANILIST_IMAGES_URL: http://127.0.0.1:18081/anilist-images
+          FRAMEPAGE_TMDB_ALLOW_HTTP: "1"
         run: |
           $env:FRAMEPAGE_DATA_DIR = Join-Path $env:RUNNER_TEMP 'framepage-data'
+          $fake = Start-Process -FilePath "$env:RUNNER_TEMP\tmdbfake.exe" -PassThru -NoNewWindow `
+            -RedirectStandardOutput "$env:RUNNER_TEMP\tmdbfake.log" -RedirectStandardError "$env:RUNNER_TEMP\tmdbfake.err.log"
           $server = Start-Process -FilePath "$env:RUNNER_TEMP\framepage-server.exe" -PassThru -NoNewWindow `
             -RedirectStandardOutput "$env:RUNNER_TEMP\server.log" -RedirectStandardError "$env:RUNNER_TEMP\server.err.log"
           try {
             $up = $false
             for ($i = 0; $i -lt 60 -and -not $up; $i++) {
-              try { Invoke-RestMethod "$env:FRAMEPAGE_URL/api/health" | Out-Null; $up = $true } catch { Start-Sleep -Seconds 1 }
+              try { Invoke-RestMethod "$env:TMDB_FAKE_URL/fake/keys" | Out-Null; Invoke-RestMethod "$env:FRAMEPAGE_URL/api/health" | Out-Null; $up = $true } catch { Start-Sleep -Seconds 1 }
             }
             if (-not $up) { Get-Content "$env:RUNNER_TEMP\server.err.log" -Tail 50; throw 'the server did not start' }
             npm run test:e2e
             if ($LASTEXITCODE -ne 0) {
               Select-String -Path (Join-Path $env:RUNNER_TEMP 'edgedriver\msedgedriver.log') -Pattern 'WEBVIEW2_|Launching' -ErrorAction SilentlyContinue | Select-Object -Last 60 | ForEach-Object Line
+              Get-Content "$env:RUNNER_TEMP\server.err.log" -Tail 40 -ErrorAction SilentlyContinue
               throw 'the UI tests failed'
             }
           } finally {
             Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+            Stop-Process -Id $fake.Id -Force -ErrorAction SilentlyContinue
           }
       - name: Keep the screenshots
         if: ${{ !cancelled() }}

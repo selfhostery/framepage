@@ -20,6 +20,8 @@ export const ru: Record<MessageKey, string> & Partial<Record<`${string}_few` | `
   'nav.search': 'Поиск',
   'nav.menu': 'Меню',
   'nav.menuClose': 'Закрыть меню',
+  'nav.back': 'Назад',
+  'nav.forward': 'Вперёд',
 
   'home.title': 'Главная',
   'home.continueWatching': 'Продолжить просмотр',

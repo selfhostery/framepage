@@ -15,9 +15,12 @@ path = "src/main.rs"
 tauri-build = { version = "=2.8.0", features = [] }
 
 [dependencies]
-tauri = { version = "=2.13.0", features = [] }
+tauri = { version = "=2.13.0", features = ["tray-icon"] }
 tauri-plugin-opener = "=2.7.3"
 tauri-plugin-window-state = "=2.5.1"
+tauri-plugin-notification = "=2.8.1"
+tauri-plugin-autostart = "=2.7.0"
+tauri-plugin-single-instance = "=2.5.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
@@ -25,6 +28,13 @@ sys-locale = "0.3.2"
 # The address check. The system's TLS (SChannel on Windows) trusts the same
 # certificates as WebView2, so a server the window can open passes the check.
 reqwest = { version = "=0.13.5", default-features = false, features = ["native-tls"] }
+# The bell's watch: its timer and its wake-up (Tauri's own async runtime).
+tokio = { version = "1", features = ["sync", "time", "macros"] }
+
+# The Linux build (tests only) puts its tray icon on D-Bus itself
+# (StatusNotifierItem), with no libappindicator.
+[target.'cfg(target_os = "linux")'.dependencies]
+tauri = { version = "=2.13.0", features = ["tray-icon", "linux-ksni"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }

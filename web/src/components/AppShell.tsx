@@ -3,9 +3,11 @@ import { useShownPreferences, type Account } from '../api/auth'
 import { AdminViewToggle } from './AdminViewToggle'
 import { AppFooter } from './AppFooter'
 import { BellMenu } from './BellMenu'
+import { HistoryArrows } from './HistoryArrows'
 import { Brand, Rail, Sidebar } from './AppNav'
 import { BottomBar } from './MobileNav'
 import { PreferencesSync } from './PreferencesSync'
+import { inDesktopApp } from '../lib/desktop'
 import { SearchBox } from './SearchBox'
 import { ToastProvider } from './Toast'
 import { UserMenu } from './UserMenu'
@@ -13,7 +15,8 @@ import { UserMenu } from './UserMenu'
 /**
  * Layout for signed-in pages (DESIGN.md, Navigation): a sidebar on a wide
  * screen, an icon rail on a medium one and a bottom bar with a drawer on a
- * phone; the search sits in a slim bar over the page, with the administrator's view switch (administrators only), the bell and the account's avatar menu in its right corner.
+ * phone; the search sits in a slim bar over the page, with the administrator's view switch (administrators only), the bell and the account's avatar menu in its right corner,
+ * and, in the desktop app only, back and forward left of it.
  */
 export function AppShell({ account }: { account: Account }) {
   const preferences = useShownPreferences(account)
@@ -32,7 +35,14 @@ export function AppShell({ account }: { account: Account }) {
               <div className="min-[600px]:hidden">
                 <Brand narrowIcon />
               </div>
-              <div className="hidden min-[600px]:block" />
+              {/* Back and forward, only in the desktop app's window (from the tablet width up); in a browser, its own buttons. */}
+              {inDesktopApp() ? (
+                <div className="hidden justify-end min-[600px]:flex">
+                  <HistoryArrows />
+                </div>
+              ) : (
+                <div className="hidden min-[600px]:block" />
+              )}
               <div className="min-w-0 flex-1">
                 <SearchBox account={account} />
               </div>
