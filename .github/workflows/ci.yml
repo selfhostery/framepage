@@ -137,8 +137,9 @@ jobs:
   # documentation (Markdown files), so the checks and tests are skipped (a job
   # skipped by `if` counts as passed for the required checks); `android` is
   # true only when the Android app, the API description or this workflow
-  # changed, `desktop` only when the desktop app or this workflow changed.
-  # A push to main always runs everything.
+  # changed, `desktop` only when the desktop app or this workflow changed
+  # (for a push to main too, compared with the commit main had before it).
+  # A push to main always runs the code checks.
   changes:
     name: Changed parts
     runs-on: ubuntu-24.04
@@ -151,19 +152,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # The files changed by the pull request; when that can't be told (or on
-      # a push to main), everything runs.
+      # The files changed by the pull request or the push; when that can't be
+      # told (no previous commit, diff fails), everything runs.
       - id: filter
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           code=true
           android=true
           desktop=true
-          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only --no-renames "$BASE" HEAD 2>/dev/null); then
-            # Only Markdown files changed: documentation, nothing runs.
-            if [ -n "$files" ] && ! grep -qvE '\.md$' <<< "$files"; then
+          # The commit to compare with: the base of a pull request, the
+          # previous head of main for a push (all zeros for a new branch).
+          if [ "$EVENT" = pull_request ]; then
+            from=$PR_BASE
+          else
+            from=$PUSH_BEFORE
+          fi
+          if [ -n "$from" ] && [ -n "${from//0/}" ] && files=$(git diff --name-only --no-renames "$from" HEAD 2>/dev/null); then
+            # Only Markdown files changed in a pull request: documentation,
+            # nothing runs. A push to main always runs the code checks.
+            if [ "$EVENT" = pull_request ] && [ -n "$files" ] && ! grep -qvE '\.md$' <<< "$files"; then
               code=false
               android=false
               desktop=false
