@@ -1,8 +1,11 @@
 # What the Windows run of the UI tests does to the app outside WebDriver's
 # reach: the window's close button (WM_CLOSE), a click on the tray icon (the
 # message the tray sends the icon's hidden window), whether the window is
-# shown, and a picture of the whole screen (the tray, a notification).
-#   windows.ps1 visible|close|tray-click|screenshot <path>
+# shown, the app's notifications Windows keeps (their texts, one a line),
+# the tray icon taken out of the hidden icons, and pictures of the whole
+# screen (the tray; the notification center with the notifications).
+#   windows.ps1 visible|close|tray-click|toasts|promote-tray|screenshot <path>|action-center <path>
+# Windows PowerShell (5.1): it reaches the WinRT notification API.
 param([Parameter(Mandatory)][string]$Action, [string]$Path)
 $ErrorActionPreference = 'Stop'
 
@@ -58,12 +61,33 @@ switch ($Action) {
     [void][Win]::PostMessage($tray.Item1, 6002, [IntPtr]::Zero, [IntPtr]0x0202) # WM_LBUTTONUP
     'sent'
   }
-  'screenshot' {
+  'toasts' {
+    # The installed app's notifications, by its AppUserModelID (the identifier).
+    [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    $history = [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('io.github.selfhostery.framepage')
+    foreach ($toast in $history) {
+      ($toast.Content.GetElementsByTagName('text') | ForEach-Object { $_.InnerText }) -join ' | '
+    }
+  }
+  'promote-tray' {
+    # Windows 11 hides a new app's tray icon behind the arrow; the user's switch, set here.
+    $done = 0
+    Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | ForEach-Object {
+      if ((Get-ItemProperty $_.PSPath).ExecutablePath -like '*\Framepage.exe') {
+        Set-ItemProperty $_.PSPath -Name IsPromoted -Value 1 -Type DWord
+        $done++
+      }
+    }
+    "promoted $done"
+  }
+  { $_ -in 'screenshot', 'action-center' } {
+    if ($Action -eq 'action-center') { Start-Process 'ms-actioncenter:'; Start-Sleep -Seconds 3 }
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
     [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
     $bmp.Save($Path)
+    if ($Action -eq 'action-center') { (New-Object -ComObject WScript.Shell).SendKeys('{ESC}'); Start-Sleep -Seconds 1 }
     'saved'
   }
   default { throw "unknown action $Action" }

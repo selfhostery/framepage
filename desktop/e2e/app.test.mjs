@@ -364,6 +364,8 @@ test(
     await windowIs('hidden')
     // The app runs on: the page answers.
     assert.equal(await onServer(), true)
+    win('promote-tray')
+    await sleep(1500)
     screen('07-in-the-tray')
     win('tray-click')
     await windowIs('shown')
@@ -391,6 +393,14 @@ const waitForNotification = async (from, summary) => {
   )
   return found
 }
+// Windows: the app's notifications that Windows keeps (in the notification center), their texts.
+const toasts = () => win('toasts').split(/\r?\n/).filter(Boolean)
+const waitForToast = async (text) => {
+  await app.waitUntil(async () => toasts().some((t) => text.test(t)), {
+    timeout: 30_000,
+    timeoutMsg: `no Windows notification ${text}: ${JSON.stringify(toasts())}`,
+  })
+}
 const waitForTooltip = (want) =>
   app.waitUntil(async () => (await desktop.tooltip()) === want, {
     timeout: 30_000,
@@ -412,13 +422,14 @@ test('something new in the bell: the count on the tray icon and a notification',
     const i = (Math.round(icon.height * 0.75) * icon.width + Math.round(icon.width * 0.56)) * 4
     assert.deepEqual([...icon.argb.subarray(i, i + 4)], [0xff, 0xff, 0xb9, 0x1f])
   } else {
-    await sleep(5000)
+    await waitForToast(/^Plex is read.* \| \d+ titles? (is|are) ready to import\./)
     screen('08-notification')
+    win('action-center', join(SHOTS, '08-notification-center.png'))
   }
 })
 
 test('what waited before the start is not news; the count is', { skip: !FAKE && 'needs the fake Plex' }, async () => {
-  const from = desktop?.notifications().length
+  const from = linux ? desktop.notifications().length : toasts().length
   await stopApp()
   await startApp()
   await signedIn()
@@ -430,6 +441,7 @@ test('what waited before the start is not news; the count is', { skip: !FAKE && 
     assert.deepEqual(shownSince(from), [])
   } else {
     await sleep(5000)
+    assert.equal(toasts().length, from, 'a notification of what waited before')
     screen('09-no-notification-after-start')
   }
 })
@@ -448,8 +460,10 @@ test('a click on a notification opens its page', { skip: !FAKE && 'needs the fak
     await waitForPath('/media/sync')
     await shot('10-notification-opened')
   } else {
-    await sleep(5000)
+    // A click on a toast is Windows' own; it is checked by hand (docs/desktop.md).
+    await waitForToast(/^Plex: 1 title with suggestions \| .*Arrival/)
     screen('10-notification')
+    win('action-center', join(SHOTS, '10-notification-center.png'))
   }
 })
 
