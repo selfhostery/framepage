@@ -35,10 +35,6 @@ var ImportStates = []string{ImportNew, ImportDifferent, ImportSame, ImportUnmatc
 // read (or the read of a library turned on) still runs.
 var ErrImportNotReady = errors.New("catalog: the Plex account is still being read")
 
-// statusOrder orders the statuses that never move back (Paused and Dropped
-// are the user's own and have no place in it).
-var statusOrder = map[string]int{store.StatusPlanning: 0, store.StatusWatching: 1, store.StatusCompleted: 2}
-
 // ImportPlex is what Plex says about a title, as the page shows it.
 type ImportPlex struct {
 	Status string
@@ -334,40 +330,13 @@ func plexSeries(f *store.PlexImportFacts, eps []store.EpisodeRef, ticked map[int
 // compare fills the row's default status, its conflict and its state
 // (docs/media-servers.md, "Import from Plex").
 func compare(r *ImportRow) {
-	p := r.Plex.Status
 	if r.Mine == nil {
-		r.DefaultStatus = p
 		r.State = ImportNew
-		return
-	}
-	mine := r.Mine.Status
-	mo, ordered := statusOrder[mine]
-	switch {
-	case mine == p || p == store.StatusPlanning:
-		r.DefaultStatus = mine
-	case ordered && statusOrder[p] < mo:
-		r.DefaultStatus = mine // never backwards
-	default:
-		r.DefaultStatus = p // forward, or the user's Paused or Dropped: Plex's, both shown
-	}
-	r.Conflict = (mine == store.StatusPaused || mine == store.StatusDropped) && p != mine && p != store.StatusPlanning
-	r.HeldBack = ordered && p != store.StatusPlanning && statusOrder[p] < mo
-	ticks := len(r.Tick) > 0 && ticksAllowed(r.DefaultStatus)
-	switch {
-	case r.DefaultStatus != mine, ticks:
-		r.State = ImportDifferent
-	case r.Plex.Rating != nil && r.DefaultStatus != store.StatusPlanning && (r.Mine.Rating == nil || *r.Mine.Rating != *r.Plex.Rating):
-		r.State = ImportDifferent
-	default:
+		r.DefaultStatus = store.StatusPlanning
+	} else {
 		r.State = ImportSame
+		r.DefaultStatus = r.Mine.Status
 	}
-}
-
-// ticksAllowed tells whether the import ticks a series' episodes with this
-// status: ticking moves Plan to watch, Paused and Dropped to Watching, so a
-// series kept there is left unticked.
-func ticksAllowed(status string) bool {
-	return status == store.StatusWatching || status == store.StatusCompleted
 }
 
 // PlexImport reads one page of the account's import page, of the user's
@@ -571,16 +540,11 @@ func countReady(rows []ImportRow) int {
 // Plex comes along.
 type ImportPick struct {
 	PublicID string
-	Status   string
-	Rating   bool
 }
 
-// ImportRequest is the import of the titles picked. Statuses and Ratings
-// are the page's two switches: without statuses a new title comes as Plan
-// to watch and the user's keep theirs; without ratings none comes.
+// ImportRequest lists titles selected on the import page.
 type ImportRequest struct {
-	Statuses, Ratings bool
-	Titles            []ImportPick
+	Titles []ImportPick
 }
 
 // ImportResult is what the import did.
@@ -605,11 +569,7 @@ var (
 	ErrImportType = errors.New("catalog: not a type of the import page")
 )
 
-// ApplyImport imports the titles picked from the account's libraries in
-// one transaction, worked out again from the database (the page may be
-// old): a new title is added, a status changed, episodes ticked, a rating
-// set, as the row and the switches say. A title that has nothing to change
-// now is left as it is. Its watch history is there already.
+// ApplyImport adds selected titles missing from the library in one transaction.
 func (s *Service) ApplyImport(ctx context.Context, accountID, mediaServerAccountID int64, types []string, req ImportRequest) (ImportResult, error) {
 	var res ImportResult
 	if err := s.importReady(ctx, accountID, mediaServerAccountID); err != nil {
@@ -646,37 +606,31 @@ func (s *Service) ApplyImport(ctx context.Context, accountID, mediaServerAccount
 		}
 	}
 	picked := map[string]bool{}
-	var changes []store.PlexImportChange
+	var titleIDs []int64
 	var counted []ImportRow
-	had := map[int64]bool{}
 	for _, p := range req.Titles {
 		r, ok := byPublic[p.PublicID]
 		if !ok || picked[p.PublicID] {
 			return res, ErrImportTitle
 		}
 		picked[p.PublicID] = true
-		if p.Status != "" && !slices.Contains(StatusesFor(r.Item.TitleType()), p.Status) {
-			return res, ErrImportStatus
-		}
-		c, ok := importChange(r, p, req)
-		if !ok {
+		if r.Mine != nil {
 			continue
 		}
-		had[r.Item.TitleID] = r.Mine != nil
-		changes = append(changes, c)
+		titleIDs = append(titleIDs, r.Item.TitleID)
 		counted = append(counted, r)
 	}
-	if len(changes) == 0 {
+	if len(titleIDs) == 0 {
 		return res, nil
 	}
-	done, err := s.Store.ApplyPlexImport(ctx, accountID, changes, had, s.Now())
+	err = s.Store.ApplyPlexImport(ctx, accountID, titleIDs, s.Now())
 	if errors.Is(err, store.ErrImportChanged) {
 		return res, ErrImportChanged
 	}
 	if err != nil {
 		return res, err
 	}
-	res = ImportResult{Titles: len(changes), Added: done.Added, Updated: done.Updated, Rated: done.Rated}
+	res = ImportResult{Titles: len(titleIDs), Added: len(titleIDs)}
 	for _, r := range counted {
 		res.Plays += r.Plex.Plays
 		if r.Item.TitleType() == store.TitleTypeSeries {
@@ -687,53 +641,7 @@ func (s *Service) ApplyImport(ctx context.Context, accountID, mediaServerAccount
 		// The suggestions of what was imported follow the library now.
 		s.resuggest(ctx, accountID, r.Item.TitleID)
 	}
-	_, after, _, _, err := s.importRows(ctx, accountID, mediaServerAccountID, types)
-	if err != nil {
-		return res, err
-	}
-	imported := map[int64]bool{}
-	for _, r := range counted {
-		imported[r.Item.TitleID] = true
-	}
-	for _, r := range after {
-		if r.State == ImportDifferent && imported[r.Item.TitleID] {
-			res.Different++
-			imported[r.Item.TitleID] = false
-		}
-	}
 	return res, nil
-}
-
-// importChange is what importing the row does, with the user's pick and the
-// page's switches; false when it changes nothing.
-func importChange(r ImportRow, p ImportPick, req ImportRequest) (store.PlexImportChange, bool) {
-	c := store.PlexImportChange{TitleID: r.Item.TitleID}
-	if !r.selectable() {
-		return c, false
-	}
-	status := r.DefaultStatus
-	if p.Status != "" {
-		status = p.Status
-	}
-	switch {
-	case !req.Statuses && r.Mine == nil:
-		status = store.StatusPlanning
-	case !req.Statuses:
-		status = r.Mine.Status
-	}
-	changed := r.Mine == nil || status != r.Mine.Status
-	if changed {
-		c.Status = status
-	}
-	if req.Statuses && ticksAllowed(status) {
-		c.Episodes = r.Tick
-	}
-	if req.Ratings && p.Rating && r.Plex.Rating != nil && store.RatingAllowed(status) &&
-		(r.Mine == nil || r.Mine.Rating == nil || *r.Mine.Rating != *r.Plex.Rating) {
-		v := *r.Plex.Rating
-		c.Rating = &v
-	}
-	return c, changed || len(c.Episodes) > 0 || c.Rating != nil
 }
 
 // ImportFirst imports every matched movie and series of the account's

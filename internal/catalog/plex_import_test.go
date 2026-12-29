@@ -65,39 +65,14 @@ func TestPlexSeriesStatus(t *testing.T) {
 // The default status never goes backwards; the user's Paused or Dropped
 // meets Plex's: both shown.
 func TestImportCompare(t *testing.T) {
-	r := func(plex, mine string, tick int, plexRating, myRating *int) ImportRow {
-		row := ImportRow{Plex: ImportPlex{Status: plex, Rating: plexRating}}
-		if mine != "" {
-			row.Mine = &store.LibraryEntry{Status: mine, Rating: myRating}
-		}
-		for i := 0; i < tick; i++ {
-			row.Tick = append(row.Tick, int64(i+1))
-		}
-		compare(&row)
-		return row
+	row := ImportRow{Plex: ImportPlex{Status: store.StatusCompleted}}
+	compare(&row)
+	if row.State != ImportNew || row.DefaultStatus != store.StatusPlanning {
+		t.Fatal(row)
 	}
-	v := func(n int) *int { return &n }
-	for _, tc := range []struct {
-		name               string
-		row                ImportRow
-		category, def      string
-		conflict, heldBack bool
-	}{
-		{"new", r("completed", "", 0, nil, nil), ImportNew, "completed", false, false},
-		{"forward", r("completed", "watching", 0, nil, nil), ImportDifferent, "completed", false, false},
-		{"backwards", r("watching", "completed", 0, nil, nil), ImportSame, "completed", false, true},
-		{"backwards, episodes", r("watching", "completed", 2, nil, nil), ImportDifferent, "completed", false, true},
-		{"untouched in Plex", r("planning", "watching", 0, nil, nil), ImportSame, "watching", false, false},
-		{"paused", r("completed", "paused", 0, nil, nil), ImportDifferent, "completed", true, false},
-		{"dropped, untouched", r("planning", "dropped", 0, nil, nil), ImportSame, "dropped", false, false},
-		{"the same, episodes", r("watching", "watching", 1, nil, nil), ImportDifferent, "watching", false, false},
-		{"a rating", r("completed", "completed", 0, v(16), v(12)), ImportDifferent, "completed", false, false},
-		{"the same rating", r("completed", "completed", 0, v(16), v(16)), ImportSame, "completed", false, false},
-		{"a rating while planning", r("planning", "planning", 0, v(16), nil), ImportSame, "planning", false, false},
-	} {
-		got := tc.row
-		if got.State != tc.category || got.DefaultStatus != tc.def || got.Conflict != tc.conflict || got.HeldBack != tc.heldBack {
-			t.Errorf("%s: %s %s conflict %v held back %v", tc.name, got.State, got.DefaultStatus, got.Conflict, got.HeldBack)
-		}
+	row.Mine = &store.LibraryEntry{Status: store.StatusPaused}
+	compare(&row)
+	if row.State != ImportSame || row.DefaultStatus != store.StatusPaused {
+		t.Fatal(row)
 	}
 }

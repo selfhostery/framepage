@@ -496,101 +496,34 @@ func (s *Store) TitlesByIDs(ctx context.Context, ids []int64) ([]Title, error) {
 	return out, s.loadTexts(ctx, out)
 }
 
-// PlexImportChange is what the import does to one title of the user's
-// library, as catalog worked it out.
-type PlexImportChange struct {
-	TitleID int64
-	// Status: the entry's status (a title not in the library is added with
-	// it); "" keeps the entry's.
-	Status string
-	// Episodes are the episodes to tick (a series).
-	Episodes []int64
-	// Rating, when not nil, is the rating to set (half points, 1 to 20).
-	Rating *int
-}
-
-// PlexImportResult is what the import did.
-type PlexImportResult struct {
-	Added, Updated, Rated int
-}
-
-// ErrImportChanged: the library changed while the import was worked out
-// (a title it adds is there now, or one it changes is gone); nothing was
-// changed.
+// ErrImportChanged means a selected title was added after the preview.
 var ErrImportChanged = errors.New("store: the library changed meanwhile")
 
-// ApplyPlexImport applies the import's changes in one transaction: episodes
-// ticked, titles added or their status changed, ratings set. A status that
-// allows no rating (Plan to watch) takes the rating away, as by hand. had
-// tells which titles were in the library when the changes were worked out:
-// when that changed meanwhile, nothing is applied (ErrImportChanged).
-func (s *Store) ApplyPlexImport(ctx context.Context, accountID int64, changes []PlexImportChange, had map[int64]bool, now time.Time) (PlexImportResult, error) {
-	var res PlexImportResult
-	at := formatTime(now)
+// ApplyPlexImport adds missing titles together. An entry created concurrently
+// aborts the whole batch so the caller can refresh the preview.
+func (s *Store) ApplyPlexImport(ctx context.Context, accountID int64, titleIDs []int64, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return res, err
+		return err
 	}
 	defer tx.Rollback()
-	// Write first, so the write lock is taken at once.
-	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET id = id WHERE id = ?`, accountID); err != nil {
-		return res, err
-	}
-	for _, c := range changes {
-		var status string
-		var rating sql.NullInt64
-		err := tx.QueryRowContext(ctx, `SELECT status, rating FROM library_entries WHERE account_id = ? AND title_id = ?`,
-			accountID, c.TitleID).Scan(&status, &rating)
-		exists := err == nil
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return res, err
+	at := formatTime(now)
+	for _, id := range titleIDs {
+		result, err := tx.ExecContext(ctx, `INSERT INTO library_entries (account_id, title_id, status, added_at, updated_at)
+			VALUES (?, ?, ?, ?, ?) ON CONFLICT (account_id, title_id) DO NOTHING`, accountID, id, StatusPlanning, at, at)
+		if err != nil {
+			return err
 		}
-		if exists != had[c.TitleID] {
-			return PlexImportResult{}, ErrImportChanged
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
 		}
-		for _, id := range c.Episodes {
-			// Only episodes of this series.
-			if _, err := tx.ExecContext(ctx, `INSERT INTO episode_watches (account_id, episode_id, watched_at)
-				SELECT ?, id, ? FROM episodes WHERE id = ? AND title_id = ?
-				ON CONFLICT (account_id, episode_id) DO NOTHING`, accountID, at, id, c.TitleID); err != nil {
-				return res, fmt.Errorf("tick episodes: %w", err)
-			}
+		if n == 0 {
+			return ErrImportChanged
 		}
-		next := status
-		if c.Status != "" {
-			next = c.Status
-		}
-		var r any
-		if rating.Valid {
-			r = rating.Int64
-		}
-		if c.Rating != nil {
-			r = *c.Rating
-		}
-		if !RatingAllowed(next) {
-			r = nil
-		}
-		if !exists {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO library_entries (account_id, title_id, status, rating, added_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?)`, accountID, c.TitleID, next, r, at, at); err != nil {
-				return res, err
-			}
-			if err := forgetRemoval(ctx, tx, accountID, c.TitleID); err != nil {
-				return res, err
-			}
-			res.Added++
-		} else {
-			if _, err := tx.ExecContext(ctx, `UPDATE library_entries SET status = ?, rating = ?, updated_at = ?
-				WHERE account_id = ? AND title_id = ?`, next, r, at, accountID, c.TitleID); err != nil {
-				return res, err
-			}
-			if next != status || len(c.Episodes) > 0 {
-				res.Updated++
-			}
-		}
-		if c.Rating != nil && RatingAllowed(next) && (!rating.Valid || int(rating.Int64) != *c.Rating) {
-			res.Rated++
+		if err := forgetRemoval(ctx, tx, accountID, id); err != nil {
+			return err
 		}
 	}
-	return res, tx.Commit()
+	return tx.Commit()
 }
