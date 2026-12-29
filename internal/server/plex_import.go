@@ -346,7 +346,10 @@ func (s *server) handleApplyPlexImport(w http.ResponseWriter, r *http.Request) {
 		s.importError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"titles": res.Titles, "added": res.Added, "updated": res.Updated,
+	if res.AddedIDs == nil {
+		res.AddedIDs = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"addedIds": res.AddedIDs, "titles": res.Titles, "added": res.Added, "updated": res.Updated,
 		"ratings": res.Rated, "plays": res.Plays, "movies": res.Movies, "series": res.Series, "different": res.Different})
 }
 

@@ -128,13 +128,14 @@ func importRow(t *testing.T, p importPageBody, title string) importRowBody {
 }
 
 type importResultBody struct {
-	Titles  int `json:"titles"`
-	Added   int `json:"added"`
-	Updated int `json:"updated"`
-	Ratings int `json:"ratings"`
-	Plays   int `json:"plays"`
-	Movies  int `json:"movies"`
-	Series  int `json:"series"`
+	AddedIDs []string `json:"addedIds"`
+	Titles   int      `json:"titles"`
+	Added    int      `json:"added"`
+	Updated  int      `json:"updated"`
+	Ratings  int      `json:"ratings"`
+	Plays    int      `json:"plays"`
+	Movies   int      `json:"movies"`
+	Series   int      `json:"series"`
 	// Different: imported, still not the same as Plex.
 	Different int `json:"different"`
 }
@@ -359,7 +360,7 @@ func TestImportOnlyAddsMissingTitles(t *testing.T) {
 		{"id": pidOf(arrivalID)}, {"id": seriesPid(severanceID), "status": "completed", "rating": true},
 	}}
 	r := applyImport(t, anna, body)
-	if r.Added != 1 || r.Titles != 1 || r.Ratings != 0 || r.Updated != 0 {
+	if len(r.AddedIDs) != 1 || r.AddedIDs[0] != seriesPid(severanceID) || r.Added != 1 || r.Titles != 1 || r.Ratings != 0 || r.Updated != 0 {
 		t.Fatal(r)
 	}
 	if s, rating, ticks := env.entryOf(t, "anna@example.com", "series", severanceID); s != "planning" || rating != 0 || ticks != 0 {

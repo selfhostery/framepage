@@ -1256,7 +1256,7 @@ export const de: Record<MessageKey, string> = {
   'plexImport.filter.unmatched': 'Nicht zugeordnet',
   'plexImport.help.new': 'In Plex, aber noch nicht in Ihrer Framepage-Bibliothek.',
   'plexImport.help.different': 'In Ihrer Bibliothek, aber Plex weiß mehr: einen neueren Status, Folgen oder eine Bewertung.',
-  'plexImport.help.same': 'Plex und Ihre Bibliothek stimmen überein. Nichts zu importieren.',
+  'plexImport.help.same': 'Bereits in Ihrer Framepage-Bibliothek.',
   'plexImport.help.unmatched': 'Framepage konnte nicht erkennen, welche Titel das sind. Korrigieren Sie die Zuordnung in Plex und lesen Sie dann erneut ein – oder ignorieren Sie sie.',
   'plexImport.empty.new': 'Nichts Neues hier: Alles ist schon in Framepage.',
   'plexImport.empty.categories': 'Nichts aus diesen Kategorien hier.',

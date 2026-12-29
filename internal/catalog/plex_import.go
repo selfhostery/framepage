@@ -549,6 +549,7 @@ type ImportRequest struct {
 
 // ImportResult is what the import did.
 type ImportResult struct {
+	AddedIDs                                             []string
 	Titles, Added, Updated, Rated, Plays, Movies, Series int
 	// Different: the titles imported that still differ from Plex (a status
 	// kept, the statuses or ratings switched off).
@@ -632,6 +633,7 @@ func (s *Service) ApplyImport(ctx context.Context, accountID, mediaServerAccount
 	}
 	res = ImportResult{Titles: len(titleIDs), Added: len(titleIDs)}
 	for _, r := range counted {
+		res.AddedIDs = append(res.AddedIDs, public[r.Item.TitleID])
 		res.Plays += r.Plex.Plays
 		if r.Item.TitleType() == store.TitleTypeSeries {
 			res.Series++

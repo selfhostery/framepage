@@ -567,6 +567,7 @@ export interface ImportPick {
 
 /** What an import did. */
 export interface ImportResult {
+  addedIds: string[]
   titles: number
   added: number
   updated: number

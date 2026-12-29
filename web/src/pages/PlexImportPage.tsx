@@ -348,10 +348,10 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
       return next
     })
 
-  const all = [...picks.values()]
-  const work = all.filter((p) => pickable(p.row))
+  const latestRows = new Map((stale ? [] : rows).map((r) => [r.titleId, r]))
+  const work = [...picks.values()].filter((p) => pickable(latestRows.get(p.row.titleId) ?? p.row))
   const nAdd = work.length
-  const byType = (x: ImportType) => all.filter((p) => p.row.type === x).length
+  const byType = (x: ImportType) => work.filter((p) => p.row.type === x).length
   const perType = (['movie', 'series'] as const).filter((x) => byType(x) > 0).map((x) => `${t(TYPE_TAB[x])} ${number.format(byType(x))}`)
   const parts = [
     nAdd > 0 && t('plexImport.sum.add', { n: number.format(nAdd) }),
@@ -366,7 +366,7 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
       },
       {
         onSuccess: (res) => {
-          setImported(new Set(all.map((p) => p.row.titleId!)))
+          setImported(new Set(res.addedIds))
           setPicks(new Map())
           // The links of the answer go to the tab of the first title imported.
           setResult({ ...res, type: work[0]?.row.type ?? null })
@@ -674,9 +674,9 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
 
       <SumBar label={t('plexImport.bar')}>
         <div className="min-w-0 flex-1 max-[759px]:basis-full">
-          {all.length > 0 ? (
+          {work.length > 0 ? (
             <>
-              <b>{t('plexImport.selected', { n: number.format(all.length) })}</b>
+              <b>{t('plexImport.selected', { n: number.format(work.length) })}</b>
               <p className="text-sm text-muted">
                 {parts.length > 0 ? parts.join(', ') : t('plexImport.sum.nothing')} · {perType.join(', ')}
               </p>
@@ -689,12 +689,12 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
           )}
         </div>
         <FormError>{apply.error ? errorMessage(t, apply.error) : null}</FormError>
-        {all.length > 0 && (
+        {work.length > 0 && (
           <Button variant="ghost" onClick={() => setPicks(new Map())} className="max-[759px]:ml-auto">
             {t('plexImport.clearAll')}
           </Button>
         )}
-        <Button onClick={doImport} disabled={work.length === 0 || apply.isPending} className={all.length > 0 ? undefined : 'max-[759px]:ml-auto'}>
+        <Button onClick={doImport} disabled={work.length === 0 || apply.isPending} className={work.length > 0 ? undefined : 'max-[759px]:ml-auto'}>
           {apply.isPending ? (
             <>
               <RefreshCw aria-hidden="true" className="motion-safe:animate-spin" />
