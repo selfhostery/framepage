@@ -23,7 +23,7 @@ import (
 // The states of a row of the import page.
 const (
 	ImportNew       = "new"       // in Plex, not in the user's library
-	ImportDifferent = "different" // in the library, Plex knows more: a status, episodes or a rating
+	ImportDifferent = "different" // legacy filter; no rows are classified as different
 	ImportSame      = "same"      // Plex and the library agree
 	ImportUnmatched = "unmatched" // Framepage can't tell which title it is
 )
@@ -85,12 +85,12 @@ type ImportRow struct {
 
 // selectable tells whether the import can take the row.
 func (r ImportRow) selectable() bool {
-	return r.State == ImportNew || r.State == ImportDifferent
+	return r.State == ImportNew
 }
 
 // ImportType is a tab of the page: a type of titles of the user's library
 // types that the account reads a library of, with how many of its titles
-// can be imported (new or different).
+// can be imported (new).
 type ImportType struct {
 	Type  string
 	Ready int
@@ -510,7 +510,7 @@ func (s *Service) importReady(ctx context.Context, accountID, mediaServerAccount
 }
 
 // ImportReady counts the titles of the account's libraries that wait on the
-// import page, new or different, of the user's library types.
+// import page, new, of the user's library types.
 func (s *Service) ImportReady(ctx context.Context, accountID, mediaServerAccountID int64) (int, error) {
 	u, err := s.Store.AccountByID(ctx, accountID)
 	if err != nil {

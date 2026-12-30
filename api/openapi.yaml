@@ -994,7 +994,7 @@ paths:
         from their media servers (counted per title, the newest five named)
         and the notifications (`import_ready`: a Plex account's first read,
         or the read of a library turned on, is done and `titles` titles wait
-        on its import page, new or different, of the user's library types —
+        on its import page, new, of the user's library types —
         counted now; it goes when the page is opened, and is hidden while
         nothing waits; `plex_signin`: plex.tv refused the sign-in of the
         user's Plex account, which must be connected again with a new code;
@@ -1215,7 +1215,7 @@ paths:
         - deviceSession: []
       parameters:
         - { name: type, in: query, schema: { type: string, enum: [movie, series] }, description: "The tab: a type of titles." }
-        - { name: filter, in: query, schema: { type: string, enum: [new, different, same, unmatched], default: new } }
+        - { name: filter, in: query, schema: { type: string, enum: [new, different, same, unmatched], description: 'The legacy different filter returns no rows.', default: new } }
         - name: category
           in: query
           description: "Only the titles of any of these categories (of movies and series); none: every category."
@@ -1330,7 +1330,7 @@ paths:
                   plays: { type: integer, description: "Their plays in the user's watch history." }
                   movies: { type: integer }
                   series: { type: integer }
-                  different: { type: integer, description: "Of the titles changed, those that still differ from Plex (`different` on the page): a status kept, or the statuses or ratings left out." }
+                  different: { type: integer, deprecated: true, description: "Legacy counter. Always zero." }
               example: { titles: 2, added: 2, addedIds: [n8q90q3jgz, s3w8k1d0pa], updated: 0, ratings: 0, plays: 5, movies: 1, series: 1, different: 0 }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
@@ -6128,10 +6128,10 @@ components:
             additionalProperties: false
             properties:
               type: { type: string, enum: [movie, series] }
-              ready: { type: integer, description: "Titles it can import: `new` and `different`, of every category." }
+              ready: { type: integer, description: "Titles it can import: `new`, of every category." }
         unmatched: { type: integer, description: "Items not matched, of every type; the ignored ones left out." }
         type: { type: [string, "null"], enum: [movie, series, null], description: "The rows' type: `null` for the items not matched, and when the account reads no library of the user's types." }
-        filter: { type: string, enum: [new, different, same, unmatched] }
+        filter: { type: string, enum: [new, different, same, unmatched], description: 'The legacy different filter returns no rows.' }
         categories:
           type: array
           description: "The categories asked (`[]` with `filter=unmatched`)."
@@ -6143,7 +6143,7 @@ components:
           additionalProperties: false
           properties:
             new: { type: integer }
-            different: { type: integer }
+            different: { type: integer, deprecated: true, description: "Legacy counter. Always zero." }
             same: { type: integer }
         categoryCounts:
           type: object
@@ -6171,7 +6171,7 @@ components:
         type: { type: string, enum: [movie, series] }
         title: { type: string, description: "A matched title: its name in Framepage, in the language (the rows are sorted by it); an item not matched: as Plex knows it." }
         year: { type: [integer, "null"], description: "A matched title: its year in Framepage; an item not matched: Plex's." }
-        state: { type: string, enum: [new, different, same, unmatched] }
+        state: { type: string, enum: [new, different, same, unmatched], description: 'The legacy different state is never emitted.' }
         titleId: { type: [string, "null"], description: "The title in Framepage; `null`: not matched." }
         categories:
           type: array
