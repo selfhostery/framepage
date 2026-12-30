@@ -323,12 +323,6 @@ func (s *server) handleApplyPlexImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := problems{}
-	if in.Statuses == nil {
-		p.add("statuses", problemRequired)
-	}
-	if in.Ratings == nil {
-		p.add("ratings", problemRequired)
-	}
 	switch {
 	case in.Titles == nil || len(*in.Titles) == 0:
 		p.add("titles", problemRequired)
@@ -339,24 +333,23 @@ func (s *server) handleApplyPlexImport(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, p)
 		return
 	}
-	req := catalog.ImportRequest{Statuses: *in.Statuses, Ratings: *in.Ratings}
+	var req catalog.ImportRequest
 	for _, t := range *in.Titles {
 		if t.ID == "" {
 			writeValidation(w, problems{"titles": problemInvalid})
 			return
 		}
-		pick := catalog.ImportPick{PublicID: t.ID, Rating: t.Rating == nil || *t.Rating}
-		if t.Status != nil {
-			pick.Status = *t.Status
-		}
-		req.Titles = append(req.Titles, pick)
+		req.Titles = append(req.Titles, catalog.ImportPick{PublicID: t.ID})
 	}
 	res, err := s.movies.ApplyImport(r.Context(), u.ID, id, u.LibraryTypes, req)
 	if err != nil {
 		s.importError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"titles": res.Titles, "added": res.Added, "updated": res.Updated,
+	if res.AddedIDs == nil {
+		res.AddedIDs = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"addedIds": res.AddedIDs, "titles": res.Titles, "added": res.Added, "updated": res.Updated,
 		"ratings": res.Rated, "plays": res.Plays, "movies": res.Movies, "series": res.Series, "different": res.Different})
 }
 

@@ -128,13 +128,14 @@ func importRow(t *testing.T, p importPageBody, title string) importRowBody {
 }
 
 type importResultBody struct {
-	Titles  int `json:"titles"`
-	Added   int `json:"added"`
-	Updated int `json:"updated"`
-	Ratings int `json:"ratings"`
-	Plays   int `json:"plays"`
-	Movies  int `json:"movies"`
-	Series  int `json:"series"`
+	AddedIDs []string `json:"addedIds"`
+	Titles   int      `json:"titles"`
+	Added    int      `json:"added"`
+	Updated  int      `json:"updated"`
+	Ratings  int      `json:"ratings"`
+	Plays    int      `json:"plays"`
+	Movies   int      `json:"movies"`
+	Series   int      `json:"series"`
 	// Different: imported, still not the same as Plex.
 	Different int `json:"different"`
 }
@@ -271,10 +272,10 @@ func TestTheFirstConnectionIsReadWholeThenTheBellSaysSo(t *testing.T) {
 	movies := openImport(t, anna, tab("movie", "new"))
 	arrival := importRow(t, movies, "Arrival")
 	if arrival.Plex.Status != "completed" || arrival.Plex.Rating == nil || *arrival.Plex.Rating != 8 || arrival.Plex.Plays != 1 ||
-		arrival.Plex.WatchedAt == nil || arrival.Mine != nil || *arrival.DefaultStatus != "completed" || arrival.TitleID == nil || *arrival.TitleID != pidOf(arrivalID) {
+		arrival.Plex.WatchedAt == nil || arrival.Mine != nil || *arrival.DefaultStatus != "planning" || arrival.TitleID == nil || *arrival.TitleID != pidOf(arrivalID) {
 		t.Fatalf("Arrival: %+v", arrival)
 	}
-	if r := importRow(t, movies, "Inception"); r.Plex.Status != "watching" || r.Plex.Progress == nil || *r.Plex.Progress != 40 || *r.DefaultStatus != "watching" {
+	if r := importRow(t, movies, "Inception"); r.Plex.Status != "watching" || r.Plex.Progress == nil || *r.Plex.Progress != 40 || *r.DefaultStatus != "planning" {
 		t.Fatalf("Inception: %+v", r)
 	}
 	if r := importRow(t, movies, "Interstellar"); r.Plex.Status != "planning" || *r.DefaultStatus != "planning" || r.Plex.WatchedAt != nil {
@@ -349,128 +350,27 @@ func TestWithoutATMDBKeyTheImportPageSaysHowManyTitlesWaitForIt(t *testing.T) {
 	}
 }
 
-func TestImportComparesPlexWithTheLibrary(t *testing.T) {
+func TestImportOnlyAddsMissingTitles(t *testing.T) {
 	env, anna, _ := firstConnection(t)
-	// What she has already.
-	addToLibrary(t, anna, inceptionID, "planning", http.StatusCreated)    // Plex: started → Watching
-	addToLibrary(t, anna, arrivalID, "completed", http.StatusCreated)     // Plex: the same, rated 8
-	addToLibrary(t, anna, spiritedID, "dropped", http.StatusCreated)      // Plex: watched → both shown
-	addToLibrary(t, anna, interstellarID, "watching", http.StatusCreated) // Plex: untouched
+	addToLibrary(t, anna, arrivalID, "completed", http.StatusCreated)
 	expectStatus(t, anna.do(t, http.MethodPatch, "/api/library/"+pidOf(arrivalID), map[string]any{"rating": 6}), http.StatusOK)
-	resp := anna.do(t, http.MethodPost, "/api/library", map[string]any{"id": seriesPid(severanceID), "status": "completed"})
-	expectStatus(t, resp, http.StatusCreated) // Plex: one episode → Watching, behind hers
-	resp.Body.Close()
 	env.sync(t)
-
-	p := openImport(t, anna, nil)
-	diff := openImport(t, anna, tab("movie", "different"))
-	inc := importRow(t, diff, "Inception")
-	if inc.Mine == nil || inc.Mine.Status != "planning" || *inc.DefaultStatus != "watching" || inc.Conflict || inc.HeldBack {
-		t.Fatalf("Inception: %+v", inc)
+	// Legacy clients may still send the removed switches and per-title choices.
+	body := map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{
+		{"id": pidOf(arrivalID)}, {"id": seriesPid(severanceID), "status": "completed", "rating": true},
+	}}
+	r := applyImport(t, anna, body)
+	if len(r.AddedIDs) != 1 || r.AddedIDs[0] != seriesPid(severanceID) || r.Added != 1 || r.Titles != 1 || r.Ratings != 0 || r.Updated != 0 {
+		t.Fatal(r)
 	}
-	arr := importRow(t, diff, "Arrival")
-	if arr.Mine.Status != "completed" || *arr.Mine.Rating != 6 || *arr.Plex.Rating != 8 || *arr.DefaultStatus != "completed" {
-		t.Fatalf("Arrival: a rating to change: %+v", arr)
+	if s, rating, ticks := env.entryOf(t, "anna@example.com", "series", severanceID); s != "planning" || rating != 0 || ticks != 0 {
+		t.Fatal(s, rating, ticks)
 	}
-	if same := openImport(t, anna, tab("movie", "same")); len(same.Items) != 1 || same.Items[0].Title != "Interstellar" ||
-		*same.Items[0].DefaultStatus != "watching" {
-		t.Fatalf("same: %+v", same.Items)
+	if s, rating, _ := env.entryOf(t, "anna@example.com", "movie", arrivalID); s != "completed" || rating != 12 {
+		t.Fatal(s, rating)
 	}
-	spirited := importRow(t, openImport(t, anna, tab("movie", "different")), "Spirited Away")
-	if !spirited.Conflict || spirited.Mine.Status != "dropped" || *spirited.DefaultStatus != "completed" {
-		t.Fatalf("Spirited Away: both shown: %+v", spirited)
-	}
-	// Never backwards: Completed stays, the episode watched in Plex is ticked.
-	sev := importRow(t, openImport(t, anna, tab("series", "different")), "Severance")
-	if !sev.HeldBack || *sev.DefaultStatus != "completed" || sev.EpisodesToTick != 1 {
-		t.Fatalf("Severance: %+v", sev)
-	}
-	if n := importReady(t, anna); n != 0 {
-		t.Fatalf("the notice after the page was opened: %d", n)
-	}
-
-	// Importing them: the statuses move on, the rating comes, the episode is
-	// ticked, the user's Completed stays; then they are all the same.
-	r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{
-		{"id": pidOf(inceptionID)}, {"id": pidOf(arrivalID)}, {"id": pidOf(spiritedID)}, {"id": seriesPid(severanceID)}}})
-	if r != (importResultBody{Titles: 4, Updated: 3, Ratings: 1, Plays: 3, Movies: 3, Series: 1}) {
-		t.Fatalf("import: %+v", r)
-	}
-	for _, tc := range []struct {
-		typ          string
-		id           int
-		status       string
-		rating, tick int
-	}{
-		{"movie", inceptionID, "watching", 0, 0},
-		{"movie", arrivalID, "completed", 16, 0},
-		{"movie", spiritedID, "completed", 0, 0},
-		{"series", severanceID, "completed", 0, 1},
-	} {
-		if s, rating, tick := env.entryOf(t, "anna@example.com", tc.typ, tc.id); s != tc.status || rating != tc.rating || tick != tc.tick {
-			t.Errorf("%s %d: %s %d %d, want %s %d %d", tc.typ, tc.id, s, rating, tick, tc.status, tc.rating, tc.tick)
-		}
-	}
-	p = openImport(t, anna, nil)
-	for _, ty := range []string{"movie", "series"} {
-		if c := openImport(t, anna, tab(ty, "new")).Counts; c["different"] != 0 {
-			t.Errorf("%s still different: %v", ty, c)
-		}
-	}
-	expectDefaultTab(t, p)
-	// Importing them again changes nothing.
-	if r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{{"id": pidOf(arrivalID)}}}); r.Titles != 0 {
-		t.Fatalf("again: %+v", r)
-	}
-}
-
-func TestImportAddsTheTitlesPickedAsTheSwitchesSay(t *testing.T) {
-	env, anna, _ := firstConnection(t)
-	env.sync(t)
-	p := openImport(t, anna, nil)
-	expectDefaultTab(t, p)
-	before := openImport(t, anna, tab("movie", "new")).Matching
-
-	// The row's own status and rating tick; Plan to watch takes no rating.
-	r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{
-		{"id": pidOf(inceptionID), "status": "completed"},
-		{"id": seriesPid(severanceID), "rating": false},
-		{"id": pidOf(interstellarID)},
-	}})
-	if r != (importResultBody{Titles: 3, Added: 3, Plays: 1, Movies: 2, Series: 1}) {
-		t.Fatalf("import: %+v", r)
-	}
-	if s, _, _ := env.entryOf(t, "anna@example.com", "movie", inceptionID); s != "completed" {
-		t.Errorf("Inception: %s", s)
-	}
-	if s, _, tick := env.entryOf(t, "anna@example.com", "series", severanceID); s != "watching" || tick != 1 {
-		t.Errorf("Severance: %s, %d ticked", s, tick)
-	}
-	if s, _, _ := env.entryOf(t, "anna@example.com", "movie", interstellarID); s != "planning" {
-		t.Errorf("Interstellar: %s", s)
-	}
-	if after := openImport(t, anna, tab("movie", "new")).Matching; after != before-2 {
-		t.Errorf("new after the import: %d, want %d", after, before-2)
-	}
-
-	// Without ratings: Arrival comes Completed without its 8, and still
-	// differs from Plex.
-	if r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": false, "titles": []map[string]any{{"id": pidOf(arrivalID)}}}); r.Different != 1 {
-		t.Errorf("Arrival without ratings, still different: %+v", r)
-	}
-	if s, rating, _ := env.entryOf(t, "anna@example.com", "movie", arrivalID); s != "completed" || rating != 0 {
-		t.Errorf("Arrival without ratings: %s %d", s, rating)
-	}
-	// Without statuses: a new title comes as Plan to watch (no rating).
-	applyImport(t, anna, map[string]any{"statuses": false, "ratings": true, "titles": []map[string]any{{"id": pidOf(spiritedID)}}})
-	if s, rating, _ := env.entryOf(t, "anna@example.com", "movie", spiritedID); s != "planning" || rating != 0 {
-		t.Errorf("Spirited Away without statuses: %s %d", s, rating)
-	}
-	// ... and the user's statuses stay: only the rating comes.
-	expectStatus(t, anna.do(t, http.MethodPatch, "/api/library/"+pidOf(arrivalID), map[string]any{"status": "watching"}), http.StatusOK)
-	applyImport(t, anna, map[string]any{"statuses": false, "ratings": true, "titles": []map[string]any{{"id": pidOf(arrivalID)}}})
-	if s, rating, _ := env.entryOf(t, "anna@example.com", "movie", arrivalID); s != "watching" || rating != 16 {
-		t.Errorf("Arrival without statuses: %s %d", s, rating)
+	if r := applyImport(t, anna, map[string]any{"titles": body["titles"]}); r.Titles != 0 {
+		t.Fatal(r)
 	}
 }
 
@@ -486,14 +386,11 @@ func TestImportRefusals(t *testing.T) {
 		field string
 		code  string
 	}{
-		{map[string]any{"ratings": true, "titles": []map[string]any{{"id": pidOf(arrivalID)}}}, "statuses", "required"},
-		{map[string]any{"statuses": true, "titles": []map[string]any{{"id": pidOf(arrivalID)}}}, "ratings", "required"},
 		{map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{}}, "titles", "required"},
 		{map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{{"id": ""}}}, "titles", "invalid"},
 		// Not a title of her libraries; twice; a status a movie can't have.
 		{map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{{"id": pidOf(550)}}}, "titles", "not_allowed"},
 		{map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{{"id": pidOf(arrivalID)}, {"id": pidOf(arrivalID)}}}, "titles", "not_allowed"},
-		{map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{{"id": pidOf(arrivalID), "status": "reading"}}}, "titles", "invalid"},
 	} {
 		if f := expectValidation(t, anna.do(t, http.MethodPost, path, tc.body)); f[tc.field] != tc.code {
 			t.Errorf("%v: fields %v, want %s: %s", tc.body, f, tc.field, tc.code)
@@ -754,10 +651,10 @@ func TestATitleInTwoLibrariesIsOneRow(t *testing.T) {
 			t.Fatalf("q=%s: %+v", q, p.Items)
 		}
 	}
-	if r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{{"id": pidOf(arrivalID)}}}); r.Titles != 1 || r.Added != 1 || r.Ratings != 1 {
+	if r := applyImport(t, anna, map[string]any{"statuses": true, "ratings": true, "titles": []map[string]any{{"id": pidOf(arrivalID)}}}); r.Titles != 1 || r.Added != 1 || r.Ratings != 0 {
 		t.Fatalf("import: %+v", r)
 	}
-	if s, rating, _ := env.entryOf(t, "anna@example.com", "movie", arrivalID); s != "completed" || rating != 12 {
+	if s, rating, _ := env.entryOf(t, "anna@example.com", "movie", arrivalID); s != "planning" || rating != 0 {
 		t.Fatalf("Arrival: %s %d", s, rating)
 	}
 	if same := openImport(t, anna, tab("movie", "same")); len(same.Items) != 1 || same.Items[0].Title != "Arrival" {

@@ -1,9 +1,8 @@
-import { useDeferredValue, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { Bell, Check, ChevronLeft, CircleCheck, EyeOff, Film, History, KeyRound, RefreshCw, Search, Tv, X } from 'lucide-react'
 import { useAccount, useAdminView } from '../api/auth'
-import type { Status } from '../api/catalog'
 import {
   useApplyPlexImport,
   useIgnoreMediaItem,
@@ -16,7 +15,7 @@ import {
   type ImportType,
   type MediaServerAccount,
 } from '../api/media'
-import { LibrariesDialog, LibraryChooser, Switch } from '../components/PlexLibraries'
+import { LibrariesDialog, LibraryChooser } from '../components/PlexLibraries'
 import { PlexReadProgress } from '../components/PlexReadProgress'
 import { Poster } from '../components/Poster'
 import { StatusChip } from '../components/StatusChip'
@@ -26,16 +25,15 @@ import { FormError } from '../components/ui/FormError'
 import { ApiError } from '../api/client'
 import { errorMessage } from '../lib/errors'
 import { CATEGORIES, CATEGORY_TEXT, type MovieCategory } from '../lib/categories'
-import { effectOf, pickable, readKept, statusesOf, writeKept, type Pick } from '../lib/plexImport'
+import { pickable, readKept, writeKept, type Pick } from '../lib/plexImport'
 import { formatRating } from '../lib/rating'
-import { STATUS_TEXT } from '../lib/status'
 import { useToast } from '../lib/toast'
 import { turnTypeOnKey, typeOffKey } from '../lib/unsupportedLibrary'
 import { useLocale } from '../lib/useLocale'
 import { cn } from '../lib/utils'
 
 /** The filters of a type's tab; Not matched is a tab of its own. */
-const STATES = ['new', 'different', 'same'] as const satisfies readonly ImportFilter[]
+const STATES = ['new', 'same'] as const satisfies readonly ImportFilter[]
 type State = (typeof STATES)[number]
 const MOVIE_CATEGORIES = CATEGORIES as MovieCategory[]
 
@@ -273,12 +271,10 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
   const [q, setQ] = useState('')
   const query = useDeferredValue(q)
   const [showIgnored, setShowIgnored] = useState(false)
-  // The picks and the switches are kept for the session: looking at a title and coming back loses nothing.
+  // The picks are kept for the session: looking at a title and coming back loses nothing.
   const [kept] = useState(() => readKept(account.id))
-  const [statuses, setStatuses] = useState(kept?.statuses ?? true)
-  const [ratings, setRatings] = useState(kept?.ratings ?? true)
   const [picks, setPicks] = useState<Map<string, Pick>>(() => kept?.picks ?? new Map())
-  useEffect(() => writeKept(account.id, picks, statuses, ratings), [account.id, picks, statuses, ratings])
+  useEffect(() => writeKept(account.id, picks), [account.id, picks])
   const [result, setResult] = useState<(ImportResult & { type: ImportType | null }) | null>(null)
   const [imported, setImported] = useState<Set<string>>(() => new Set())
   const [editing, setEditing] = useState(false)
@@ -327,18 +323,11 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
   }
   const pick = (r: ImportRow, change: Partial<Pick> & { selected?: boolean }) => {
     if (!r.titleId) return
-    const { selected = true, ...rest } = change
+    const { selected = true } = change
     setPicks((prev) => {
       const next = new Map(prev)
-      const was = prev.get(r.titleId!)
       if (!selected) next.delete(r.titleId!)
-      else
-        next.set(r.titleId!, {
-          row: r,
-          status: was?.status ?? r.defaultStatus ?? 'planning',
-          rating: was?.rating ?? true,
-          ...rest,
-        })
+      else next.set(r.titleId!, { row: r })
       return next
     })
   }
@@ -359,18 +348,13 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
       return next
     })
 
-  const all = [...picks.values()]
-  const effects = all.map((p) => ({ pick: p, effect: effectOf(p, statuses, ratings) }))
-  const work = effects.filter((e) => e.effect.any)
-  const nAdd = work.filter((e) => e.effect.add).length
-  const nUpdate = work.filter((e) => e.effect.update).length
-  const nRated = work.filter((e) => e.effect.rated).length
-  const byType = (x: ImportType) => all.filter((p) => p.row.type === x).length
+  const latestRows = new Map((stale ? [] : rows).map((r) => [r.titleId, r]))
+  const work = [...picks.values()].filter((p) => pickable(latestRows.get(p.row.titleId) ?? p.row))
+  const nAdd = work.length
+  const byType = (x: ImportType) => work.filter((p) => p.row.type === x).length
   const perType = (['movie', 'series'] as const).filter((x) => byType(x) > 0).map((x) => `${t(TYPE_TAB[x])} ${number.format(byType(x))}`)
   const parts = [
     nAdd > 0 && t('plexImport.sum.add', { n: number.format(nAdd) }),
-    nUpdate > 0 && t('plexImport.sum.update', { n: number.format(nUpdate) }),
-    nRated > 0 && t('plexImport.sum.ratings', { count: nRated, n: number.format(nRated) }),
   ].filter(Boolean)
 
   const doImport = () => {
@@ -378,21 +362,14 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
     apply.mutate(
       {
         accountId: account.id,
-        statuses,
-        ratings,
-        titles: work.map(({ pick: p }) => ({
-          id: p.row.titleId!,
-          // The status shown is the one imported, even when Plex's changed since the pick (a kept pick, a read meanwhile).
-          status: p.status,
-          ...(p.rating ? {} : { rating: false }),
-        })),
+        titles: work.map((p) => ({ id: p.row.titleId! })),
       },
       {
         onSuccess: (res) => {
-          setImported(new Set(all.map((p) => p.row.titleId!)))
+          setImported(new Set(res.addedIds))
           setPicks(new Map())
           // The links of the answer go to the tab of the first title imported.
-          setResult({ ...res, type: work[0]?.pick.row.type ?? null })
+          setResult({ ...res, type: work[0]?.row.type ?? null })
           onImported()
           window.scrollTo({ top: 0, behavior: 'smooth' })
         },
@@ -401,8 +378,6 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
   }
 
   const counts = page?.type ? page.counts : undefined
-  const statusesId = useId()
-  const ratingsId = useId()
   const lastRead = account.syncedAt ? dateTime.format(new Date(account.syncedAt)) : null
   const readingAgain = sync.isPending || syncing
 
@@ -475,23 +450,7 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
         </div>
       )}
 
-      <div className="grid overflow-hidden rounded-2xl border border-line bg-surface [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
-        <div className="flex items-start gap-3 px-4 py-3.5 shadow-[-1px_-1px_0_var(--line)]">
-          <Switch labelledBy={statusesId} checked={statuses} onChange={() => setStatuses((v) => !v)} />
-          <div>
-            <b id={statusesId}>{t('plexImport.statuses')}</b>
-            <p className="text-xs text-muted">{t('plexImport.statusesText')}</p>
-          </div>
-        </div>
-        <div className="flex items-start gap-3 px-4 py-3.5 shadow-[-1px_-1px_0_var(--line)]">
-          <Switch labelledBy={ratingsId} checked={ratings} onChange={() => setRatings((v) => !v)} />
-          <div>
-            <b id={ratingsId}>{t('plexImport.ratings')}</b>
-            <p className="text-xs text-muted">{t('plexImport.ratingsText')}</p>
-          </div>
-        </div>
-      </div>
-      <p className="-mt-2.5 flex items-start gap-2 text-sm text-muted">
+      <p className="flex items-start gap-2 text-sm text-muted">
         <History aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         {t('plexImport.history')}
       </p>
@@ -581,7 +540,7 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
           <div role="tabpanel" className="mt-4 flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
               {filter !== 'unmatched' && (
-                <div role="group" aria-label={t('plexImport.show')} className="grid w-full grid-cols-3 gap-0.5 rounded-xl bg-raised p-1 @xl:inline-flex @xl:w-auto">
+                <div role="group" aria-label={t('plexImport.show')} className="grid w-full grid-cols-2 gap-0.5 rounded-xl bg-raised p-1 @xl:inline-flex @xl:w-auto">
                   {STATES.map((f) => (
                     <button
                       key={f}
@@ -632,7 +591,7 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
             )}
             <div className="flex min-h-8 flex-wrap items-center justify-between gap-3">
               <p className="min-w-52 flex-1 text-sm text-muted">{t(FILTER_HELP[filter])}</p>
-              {(filter === 'new' || filter === 'different') && (
+              {(filter === 'new') && (
                 <span className="flex gap-1.5">
                   <Button variant="ghost" size="sm" onClick={() => void selectAll()} disabled={page === undefined || stale || page.matching === 0 || (!list.hasNextPage && shownPickable.every((r) => picks.has(r.titleId!)))}>
                     {t('plexImport.selectAll', { n: number.format(page?.matching ?? 0) })}
@@ -678,9 +637,9 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
               </ul>
             ) : (
               <ul aria-label={t('plexImport.listOf', { filter: t(FILTER_TEXT[filter]) })} inert={stale || undefined} className={cn('overflow-hidden rounded-2xl border border-line bg-surface', stale && 'opacity-60')}>
-                <li className="hidden items-center gap-4 bg-raised px-4 py-2.5 text-xs font-bold tracking-wider text-muted uppercase @3xl:grid @3xl:grid-cols-[24px_minmax(0,1fr)_170px_230px_150px]">
+                <li className="hidden items-center gap-4 bg-raised px-4 py-2.5 text-xs font-bold tracking-wider text-muted uppercase @3xl:grid @3xl:grid-cols-[24px_minmax(0,1fr)_170px]">
                   <span>
-                    {(filter === 'new' || filter === 'different') && (
+                    {(filter === 'new') && (
                       <input
                         type="checkbox"
                         aria-label={t('plexImport.selectShown')}
@@ -692,16 +651,12 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
                   </span>
                   <span aria-hidden="true">{t('plexImport.col.title')}</span>
                   <span aria-hidden="true">{t('plexImport.col.mine')}</span>
-                  <span aria-hidden="true">{t('plexImport.col.status')}</span>
-                  <span aria-hidden="true">{t('plexImport.col.rating')}</span>
                 </li>
                 {rows.map((r) => (
                   <TitleItem
                     key={r.id}
                     row={r}
                     pick={r.titleId ? (picks.get(r.titleId) ?? null) : null}
-                    statuses={statuses}
-                    ratings={ratings}
                     imported={r.titleId !== null && imported.has(r.titleId)}
                     onPick={(change) => pick(r, change)}
                   />
@@ -719,9 +674,9 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
 
       <SumBar label={t('plexImport.bar')}>
         <div className="min-w-0 flex-1 max-[759px]:basis-full">
-          {all.length > 0 ? (
+          {work.length > 0 ? (
             <>
-              <b>{t('plexImport.selected', { n: number.format(all.length) })}</b>
+              <b>{t('plexImport.selected', { n: number.format(work.length) })}</b>
               <p className="text-sm text-muted">
                 {parts.length > 0 ? parts.join(', ') : t('plexImport.sum.nothing')} · {perType.join(', ')}
               </p>
@@ -734,12 +689,12 @@ function ImportLists({ account, onImported }: { account: MediaServerAccount; onI
           )}
         </div>
         <FormError>{apply.error ? errorMessage(t, apply.error) : null}</FormError>
-        {all.length > 0 && (
+        {work.length > 0 && (
           <Button variant="ghost" onClick={() => setPicks(new Map())} className="max-[759px]:ml-auto">
             {t('plexImport.clearAll')}
           </Button>
         )}
-        <Button onClick={doImport} disabled={work.length === 0 || apply.isPending} className={all.length > 0 ? undefined : 'max-[759px]:ml-auto'}>
+        <Button onClick={doImport} disabled={work.length === 0 || apply.isPending} className={work.length > 0 ? undefined : 'max-[759px]:ml-auto'}>
           {apply.isPending ? (
             <>
               <RefreshCw aria-hidden="true" className="motion-safe:animate-spin" />
@@ -787,15 +742,11 @@ function Cell({ label, children, className, stacked = false }: { label: string; 
 function TitleItem({
   row: r,
   pick,
-  statuses,
-  ratings,
   imported,
   onPick,
 }: {
   row: ImportRow
   pick: Pick | null
-  statuses: boolean
-  ratings: boolean
   imported: boolean
   onPick: (change: Partial<Pick> & { selected?: boolean }) => void
 }) {
@@ -804,96 +755,14 @@ function TitleItem({
   const plexLine = usePlexLine()
   const can = pickable(r)
   const mine = r.mine
-  const plex = r.plex!
-  const chosen = pick?.status ?? r.defaultStatus ?? 'planning'
-  const shown: Status = statuses ? chosen : (mine?.status ?? 'planning')
   const label = withYear(r.title, r.year)
   const rate = (n: number) => formatRating(locale, n)
-
-  let status: ReactNode
-  if (!can) {
-    status =
-      r.heldBack && mine ? (
-        <div className="text-sm">
-          <b>{t('plexImport.stays', { status: t(STATUS_TEXT[mine.status]) })}</b>
-          <div className="text-xs text-muted">{t('plexImport.staysWhy', { status: t(STATUS_TEXT[plex.status]) })}</div>
-        </div>
-      ) : (
-        <span className="flex items-center gap-1.5 text-sm text-muted">
-          <Check aria-hidden="true" className="size-3.5" />
-          {t('plexImport.upToDate')}
-        </span>
-      )
-  } else {
-    const option = (s: Status) =>
-      mine && s === mine.status ? t('plexImport.keepYours', { status: t(STATUS_TEXT[s]) }) : s === plex.status ? t('plexImport.fromPlex', { status: t(STATUS_TEXT[s]) }) : t(STATUS_TEXT[s])
-    const ticks = statuses && r.episodesToTick > 0 && (shown === 'watching' || shown === 'completed')
-    status = (
-      <div>
-        {r.conflict && mine && (
-          <div className="mb-1.5 flex flex-wrap items-center gap-1 text-xs">
-            <span className="font-bold text-accent-text">{t('plexImport.yours')}</span>
-            <StatusChip status={mine.status} />
-            <span className="font-bold text-accent-text">· Plex</span>
-            <StatusChip status={plex.status} />
-          </div>
-        )}
-        <select
-          value={shown}
-          disabled={!statuses}
-          aria-label={t('plexImport.statusFor', { title: label })}
-          onChange={(e) => onPick({ status: e.target.value as Status })}
-          className="h-9 w-full cursor-pointer rounded-lg border border-line bg-surface px-2.5 text-[13.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-55"
-        >
-          {statusesOf(r.type).map((s) => (
-            <option key={s} value={s}>
-              {option(s)}
-            </option>
-          ))}
-        </select>
-        {ticks && <div className="mt-1 text-xs text-muted">{t('plexImport.ticks', { count: r.episodesToTick, n: r.episodesToTick })}</div>}
-        {!statuses && <div className="mt-1 text-xs text-muted">{mine ? t('plexImport.statusesOffMine') : t('plexImport.statusesOffNew')}</div>}
-      </div>
-    )
-  }
-
-  let rating: ReactNode
-  if (plex.rating === null) rating = <span className="text-sm text-muted">{t('plexImport.noRating')}</span>
-  else if (!can || mine?.rating === plex.rating)
-    rating = (
-      <span className="text-sm">
-        <span className="text-star">★</span> {rate(plex.rating)} <span className="text-muted">· {t('plexImport.ratingSame')}</span>
-      </span>
-    )
-  else {
-    const blocked = !ratings || shown === 'planning'
-    const why = !ratings ? t('plexImport.ratingsOff') : shown === 'planning' ? t('plexImport.ratingPlanning') : null
-    rating = (
-      <div className="flex flex-col gap-0.5 text-[13.5px]">
-        <label className={cn('inline-flex items-center gap-2', blocked ? 'cursor-not-allowed text-muted' : 'cursor-pointer')}>
-          <input
-            type="checkbox"
-            checked={!blocked && (pick?.rating ?? true)}
-            disabled={blocked}
-            onChange={(e) => onPick({ rating: e.target.checked })}
-            aria-label={t('plexImport.ratingOf', { title: label, rating: rate(plex.rating) })}
-            className="size-[18px] cursor-pointer accent-primary disabled:cursor-not-allowed"
-          />
-          <span>
-            <span className="text-star">★</span> <b>{rate(plex.rating)}</b>
-            {mine?.rating != null && <span className="text-muted"> {t('plexImport.ratingYours', { r: rate(mine.rating) })}</span>} · {t('plexImport.ratingImport')}
-          </span>
-        </label>
-        {why && <span className="text-xs text-muted">{why}</span>}
-      </div>
-    )
-  }
 
   return (
     <li
       aria-label={label}
       className={cn(
-        'grid grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-t border-line px-3.5 py-3.5 first:border-t-0 @3xl:grid-cols-[24px_minmax(0,1fr)_170px_230px_150px] @3xl:gap-4 @3xl:px-4 @3xl:py-3',
+        'grid grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-t border-line px-3.5 py-3.5 first:border-t-0 @3xl:grid-cols-[24px_minmax(0,1fr)_170px] @3xl:gap-4 @3xl:px-4 @3xl:py-3',
         pick && 'bg-primary/6',
       )}
     >
@@ -912,7 +781,7 @@ function TitleItem({
         <Poster path={r.posterPath} title={r.title} size="xs" className="w-10 shrink-0 rounded-md" />
         <div className="min-w-0">
           <div className="leading-tight font-bold [overflow-wrap:anywhere]">
-            {/* The title's page; the picks and the switches are kept for the way back. */}
+            {/* The title's page; the picks are kept for the way back. */}
             {r.titleId ? (
               <Link to={titlePath(r)} className="hover:underline hover:underline-offset-3">
                 {r.title}
@@ -949,11 +818,6 @@ function TitleItem({
           <span className="text-sm text-muted">{t('plexImport.notInLibrary')}</span>
         )}
       </Cell>
-      {/* On a phone the choice takes the row's width: "— from Plex", "— keep yours" must show. */}
-      <Cell label={t('plexImport.col.status')} stacked={can}>
-        {status}
-      </Cell>
-      <Cell label={t('plexImport.col.rating')}>{rating}</Cell>
     </li>
   )
 }

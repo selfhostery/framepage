@@ -994,7 +994,7 @@ paths:
         from their media servers (counted per title, the newest five named)
         and the notifications (`import_ready`: a Plex account's first read,
         or the read of a library turned on, is done and `titles` titles wait
-        on its import page, new or different, of the user's library types —
+        on its import page, new, of the user's library types —
         counted now; it goes when the page is opened, and is hidden while
         nothing waits; `plex_signin`: plex.tv refused the sign-in of the
         user's Plex account, which must be connected again with a new code;
@@ -1174,10 +1174,9 @@ paths:
         per title, however many libraries and servers have it: what Plex says
         of it is put together from all of them (the status furthest on, the
         newest rating, every episode watched), and the import takes it once.
-        A row is `new` (not in the library),
-        `different` (Plex knows more: a status further on, episodes to tick
-        or another rating), `same`, or `unmatched` (Framepage can't tell
-        which title it is: `reason`, `candidates` and a movie's `file`).
+        A matched row is `new` when missing from the library and `same` otherwise.
+        The legacy `different` filter returns no rows. An `unmatched` row carries
+        the reason, candidates and, for movies, the file.
         Matching tries, in order: the item's TMDB id; its IMDb or TVDB id
         through TMDB; a search by title and type that links it only when
         exactly one title fits its year (±1). An item that is not matched is
@@ -1189,21 +1188,17 @@ paths:
         `watching`, else `planning`; a series with episodes watched →
         `watching` (`completed` only when it has ended and every aired
         regular episode was watched), else `planning`. A play in the user's
-        watch history counts as watched. `defaultStatus` is the one the
-        import gives: Plex's, never backwards (`heldBack`: Plex's is behind
-        the user's, which stays); when the user has *Paused* or *Dropped*
-        and Plex says otherwise, `conflict` is `true` and the default is
-        Plex's. `episodesToTick`: the episodes watched in Plex the user
-        hasn't ticked (a series kept *Plan to watch*, *Paused* or *Dropped*
-        isn't ticked). Ratings are of 10.
+        watch history counts as watched. New titles have `defaultStatus: planning`;
+        existing titles retain their own status. Both `conflict` and `heldBack`
+        are false. Episode and rating information from Plex is for display.
 
-        Filters: `type` (when not given, the first tab with something `new`
-        or `different`, else the first; a type with no tab is 422 `type`:
+        Filters: `type` (when not given, the first tab with something `new`,
+        else the first; a type with no tab is 422 `type`:
         `not_allowed`; not used with `filter=unmatched`), `filter` (`new`
         when not given), `category` (repeated: the titles of any of these
         categories; none: every one), `q` (a part of the title as Plex knows
         it), `ignored` (also the items not matched that the user ignored).
-        `types[].ready` counts what a tab can import (`new` and `different`,
+        `types[].ready` counts what a tab can import (`new`,
         of every category); `counts` the type's titles by state, of the
         categories asked; `categoryCounts` the type's titles by category, of
         the `filter` asked (a title of two categories counts in both).
@@ -1220,7 +1215,7 @@ paths:
         - deviceSession: []
       parameters:
         - { name: type, in: query, schema: { type: string, enum: [movie, series] }, description: "The tab: a type of titles." }
-        - { name: filter, in: query, schema: { type: string, enum: [new, different, same, unmatched], default: new } }
+        - { name: filter, in: query, schema: { type: string, enum: [new, different, same, unmatched], description: 'The legacy different filter returns no rows.', default: new } }
         - name: category
           in: query
           description: "Only the titles of any of these categories (of movies and series); none: every category."
@@ -1266,7 +1261,7 @@ paths:
                     library: null
                     plex: { status: completed, watchedAt: "2026-12-01T20:00:00.000Z", progress: null, episodesWatched: null, episodesAired: null, rating: 8.5, plays: 2 }
                     mine: null
-                    defaultStatus: completed
+                    defaultStatus: planning
                     conflict: false
                     heldBack: false
                     episodesToTick: 0
@@ -1289,17 +1284,7 @@ paths:
       operationId: applyPlexImport
       summary: Import the titles picked
       description: |
-        Imports the titles picked on the import page, worked out again on
-        the server (the page may be old), in one transaction: a new title is
-        added, a status changed, the episodes watched in Plex ticked, Plex's
-        rating set. `status` is the row's choice (the default one when not
-        given), `rating: false` leaves its rating out. `statuses: false`:
-        new titles come as *Plan to watch* and the user's keep their status
-        (no episode is ticked); `ratings: false`: no rating comes. A status
-        that allows no rating (*Plan to watch*) comes without one. A title
-        with nothing to change now (`same`) is left as it is. The watch
-        history is there already. 409 `library_changed` when the user's
-        library changed meanwhile (nothing is imported: read the page again).
+        Adds missing titles as Plan to watch without ratings. Existing entries keep their status, rating and episode marks. Concurrent additions abort the batch (409 library_changed).
       security:
         - session: []
         - deviceSession: []
@@ -1309,11 +1294,11 @@ paths:
           application/json:
             schema:
               type: object
-              required: [statuses, ratings, titles]
+              required: [titles]
               additionalProperties: false
               properties:
-                statuses: { type: boolean }
-                ratings: { type: boolean }
+                statuses: { type: boolean, deprecated: true, description: Ignored. }
+                ratings: { type: boolean, deprecated: true, description: Ignored. }
                 titles:
                   type: array
                   minItems: 1
@@ -1324,9 +1309,9 @@ paths:
                     additionalProperties: false
                     properties:
                       id: { type: string, description: "The row's `titleId`." }
-                      status: { type: string, enum: [planning, watching, paused, completed, dropped] }
-                      rating: { type: boolean, default: true }
-            example: { statuses: true, ratings: true, titles: [{ id: n8q90q3jgz }, { id: s3w8k1d0pa, status: watching, rating: false }] }
+                      status: { type: string, deprecated: true, description: Ignored. }
+                      rating: { type: boolean, deprecated: true, description: Ignored. }
+            example: { titles: [{ id: n8q90q3jgz }, { id: s3w8k1d0pa }] }
       responses:
         "200":
           description: What was imported.
@@ -1334,18 +1319,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [titles, added, updated, ratings, plays, movies, series, different]
+                required: [titles, added, addedIds, updated, ratings, plays, movies, series, different]
                 additionalProperties: false
                 properties:
                   titles: { type: integer, description: The titles changed. }
                   added: { type: integer, description: Added to the library. }
+                  addedIds: { type: array, items: { type: string }, description: Public IDs added by this request. }
                   updated: { type: integer, description: "In the library already: a status changed or episodes ticked." }
                   ratings: { type: integer, description: Ratings set. }
                   plays: { type: integer, description: "Their plays in the user's watch history." }
                   movies: { type: integer }
                   series: { type: integer }
-                  different: { type: integer, description: "Of the titles changed, those that still differ from Plex (`different` on the page): a status kept, or the statuses or ratings left out." }
-              example: { titles: 2, added: 1, updated: 1, ratings: 1, plays: 5, movies: 1, series: 1, different: 0 }
+                  different: { type: integer, deprecated: true, description: "Legacy counter. Always zero." }
+              example: { titles: 2, added: 2, addedIds: [n8q90q3jgz, s3w8k1d0pa], updated: 0, ratings: 0, plays: 5, movies: 1, series: 1, different: 0 }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/CrossSite" }
@@ -1358,7 +1344,7 @@ paths:
               example: { error: { code: library_changed, message: "the library changed meanwhile; nothing was imported" } }
         "415": { $ref: "#/components/responses/JSONRequired" }
         "422":
-          description: "`statuses`, `ratings` or `titles` missing (`required`), over 10000 titles (`titles`: `too_long`), an id that isn't a title of the page (of the account's libraries, of the user's types) or is given twice (`titles`: `not_allowed`), or a status the title can't have (`titles`: `invalid`)."
+          description: "Missing or empty titles (required), more than 10000 (too_long), an empty id (invalid), or a duplicate or unavailable id (not_allowed). All errors are on titles."
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
@@ -6142,10 +6128,10 @@ components:
             additionalProperties: false
             properties:
               type: { type: string, enum: [movie, series] }
-              ready: { type: integer, description: "Titles it can import: `new` and `different`, of every category." }
+              ready: { type: integer, description: "Titles it can import: `new`, of every category." }
         unmatched: { type: integer, description: "Items not matched, of every type; the ignored ones left out." }
         type: { type: [string, "null"], enum: [movie, series, null], description: "The rows' type: `null` for the items not matched, and when the account reads no library of the user's types." }
-        filter: { type: string, enum: [new, different, same, unmatched] }
+        filter: { type: string, enum: [new, different, same, unmatched], description: 'The legacy different filter returns no rows.' }
         categories:
           type: array
           description: "The categories asked (`[]` with `filter=unmatched`)."
@@ -6157,7 +6143,7 @@ components:
           additionalProperties: false
           properties:
             new: { type: integer }
-            different: { type: integer }
+            different: { type: integer, deprecated: true, description: "Legacy counter. Always zero." }
             same: { type: integer }
         categoryCounts:
           type: object
@@ -6185,7 +6171,7 @@ components:
         type: { type: string, enum: [movie, series] }
         title: { type: string, description: "A matched title: its name in Framepage, in the language (the rows are sorted by it); an item not matched: as Plex knows it." }
         year: { type: [integer, "null"], description: "A matched title: its year in Framepage; an item not matched: Plex's." }
-        state: { type: string, enum: [new, different, same, unmatched] }
+        state: { type: string, enum: [new, different, same, unmatched], description: 'The legacy different state is never emitted.' }
         titleId: { type: [string, "null"], description: "The title in Framepage; `null`: not matched." }
         categories:
           type: array
@@ -6234,8 +6220,8 @@ components:
                 status: { type: string, enum: [planning, watching, paused, completed, dropped] }
                 rating: { type: [number, "null"] }
         defaultStatus: { type: [string, "null"], enum: [planning, watching, paused, completed, dropped, null] }
-        conflict: { type: boolean, description: "The user's *Paused* or *Dropped* meets another status of Plex's: both are shown, the user decides." }
-        heldBack: { type: boolean, description: "Plex's status is behind the user's, which stays." }
+        conflict: { type: boolean, description: "Legacy field, always false." }
+        heldBack: { type: boolean, description: "Legacy field, always false." }
         episodesToTick: { type: integer }
         reason:
           type: [string, "null"]

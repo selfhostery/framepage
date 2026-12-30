@@ -563,12 +563,11 @@ export function usePlexImport(lang: Language, accountId: number, query: ImportQu
 /** A title picked on the import page. */
 export interface ImportPick {
   id: string
-  status?: Status
-  rating?: boolean
 }
 
 /** What an import did. */
 export interface ImportResult {
+  addedIds: string[]
   titles: number
   added: number
   updated: number
@@ -584,8 +583,8 @@ export interface ImportResult {
 export function useApplyPlexImport() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { accountId: number; statuses: boolean; ratings: boolean; titles: ImportPick[] }) =>
-      api<ImportResult>(`/me/media/server-accounts/${v.accountId}/import`, post({ statuses: v.statuses, ratings: v.ratings, titles: v.titles })),
+    mutationFn: (v: { accountId: number; titles: ImportPick[] }) =>
+      api<ImportResult>(`/me/media/server-accounts/${v.accountId}/import`, post({ titles: v.titles })),
     onSettled: () => Promise.all([importKey, mediaKey, ...[bellKey, syncKey, ['movie'], ['series'], ['season'], ['library'], ['search']]].map((queryKey) => qc.invalidateQueries({ queryKey }))),
   })
 }

@@ -155,7 +155,7 @@ type Store interface {
 	PlexImportOf(ctx context.Context, accountID, mediaServerAccountID int64) (store.PlexImport, error)
 	PlexImportMissingTitles(ctx context.Context, mediaServerAccountID int64) ([]store.TitleKey, error)
 	TitlesByIDs(ctx context.Context, ids []int64) ([]store.Title, error)
-	ApplyPlexImport(ctx context.Context, accountID int64, changes []store.PlexImportChange, had map[int64]bool, now time.Time) (store.PlexImportResult, error)
+	ApplyPlexImport(ctx context.Context, accountID int64, titleIDs []int64, now time.Time) error
 	FinishImportReady(ctx context.Context, accountID, mediaServerAccountID int64, now time.Time) error
 }
 
